@@ -1,0 +1,18 @@
+{
+  "name": "@mote/telemetry",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Privacy-first telemetry Worker for Mote",
+  "scripts": {
+    "typecheck": "../cloud/node_modules/.bin/tsc --noEmit -p tsconfig.json",
+    "test": "node --test src/index.test.mjs",
+    "deploy": "cf deploy --profile personal"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "cf": "^1.1.0",
+    "vite": "^8.4.4"
+  }
+}

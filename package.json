@@ -1,0 +1,14 @@
+{
+  "name": "mote",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.29.1",
+  "scripts": {
+    "dev": "pnpm --filter @mote/web dev",
+    "build": "pnpm --filter @mote/web build",
+    "typecheck": "pnpm --filter @mote/web typecheck && pnpm --filter @mote/cloud typecheck",
+    "test": "pnpm --filter @mote/web test && pnpm --filter @mote/cloud test",
+    "bench": "python3 scripts/e2e-stream-bench.py",
+    "bench:web": "pnpm --filter @mote/web test:e2e"
+  }
+}

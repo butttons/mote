@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  release-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/cli/go.mod
+          cache: false
+      - name: Check releases.json and version constants match
+        run: ./motex release check
+      - name: Check conformance parity (100% CLI coverage)
+        run: ./motex conformance --check-parity
+
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/cli/go.mod
+          cache: false
+      - name: Test Go CLI + daemon
+        env:
+          MOTE_MIN_FREE_DISK_GB: "0"
+        run: cd apps/cli && go test -count=1 ./...
+
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/cli/go.mod
+          cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Build the binary with the viewer bundled
+        run: ./motex build
+      - name: Smoke-test the bundled binary
+        env:
+          MOTE_MIN_FREE_DISK_GB: "0"
+        run: ./motex verify-bundle --bin "$PWD/apps/cli/bin/mote"
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @mote/web typecheck
+      - run: pnpm --filter @mote/web test
+
+  cloud:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @mote/cloud typecheck
+      - run: pnpm --filter @mote/cloud test
+
+  telemetry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @mote/telemetry typecheck
+      - run: pnpm --filter @mote/telemetry test

@@ -1,0 +1,185 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Fail before publishing anything: the binary and mote.now ship together so they never drift.
+      - name: Require Cloudflare credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || {
+            echo "Set the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets so releases can deploy mote.now." >&2
+            exit 1
+          }
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/cli/go.mod
+          cache: false
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Bundle the viewer (go:embed) into every binary
+        run: ./motex build --web-only
+
+      - name: Build release archives
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            name="mote-${os}-${arch}"
+            mkdir -p "dist/${name}"
+            (
+              cd apps/cli
+              CGO_ENABLED=0 GOOS="${os}" GOARCH="${arch}" \
+                go build -trimpath -ldflags="-s -w -X main.cliVersion=${VERSION} -X github.com/butttons/mote/apps/cli/internal/daemon.DefaultVersion=${VERSION} -X main.mcpServerVersion=${VERSION}" -o "../../dist/${name}/mote" .
+            )
+            tar -C "dist/${name}" -czf "dist/${name}.tar.gz" mote
+            rm -rf "dist/${name}"
+          done
+          (cd dist && sha256sum mote-*.tar.gz > checksums.txt)
+          ls -la dist
+
+      - name: Smoke-test the linux/amd64 release binary
+        env:
+          MOTE_MIN_FREE_DISK_GB: "0"
+        run: |
+          set -euo pipefail
+          smoke_dir="$(mktemp -d)"
+          tar -xzf dist/mote-linux-amd64.tar.gz -C "$smoke_dir"
+          ./motex verify-bundle --bin "$smoke_dir/mote"
+
+      - name: Verify tag matches releases.json and version constants
+        run: ./motex release check "${GITHUB_REF_NAME}"
+
+      - name: Generate release notes from releases.json
+        run: ./motex release notes "${GITHUB_REF_NAME}" "$PWD/release-notes.md"
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "mote $TAG" --notes-file release-notes.md
+            gh release upload "$TAG" dist/mote-*.tar.gz dist/checksums.txt --clobber
+          else
+            gh release create "$TAG" dist/mote-*.tar.gz dist/checksums.txt \
+              --title "mote $TAG" --notes-file release-notes.md
+          fi
+
+      # Same apps/web/dist that was bundled into the binaries above (built once by motex build --web-only).
+      - name: Deploy mote.now
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: ./motex deploy web --skip-build
+
+      # The CLI reports to t.mote.now; deploying the collector with the binary keeps the event schema in sync.
+      - name: Deploy telemetry collector
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: ./motex deploy telemetry
+
+      - name: Update Homebrew tap formula
+        if: env.HOMEBREW_TAP_TOKEN != ''
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          sha_for() {
+            awk -v f="$1" '{ name = $2; sub(/^\*/, "", name); if (name == f) { print $1; exit } }' dist/checksums.txt
+          }
+          DARWIN_ARM64_SHA="$(sha_for mote-darwin-arm64.tar.gz)"
+          DARWIN_AMD64_SHA="$(sha_for mote-darwin-amd64.tar.gz)"
+          LINUX_ARM64_SHA="$(sha_for mote-linux-arm64.tar.gz)"
+          LINUX_AMD64_SHA="$(sha_for mote-linux-amd64.tar.gz)"
+          for sha in "$DARWIN_ARM64_SHA" "$DARWIN_AMD64_SHA" "$LINUX_ARM64_SHA" "$LINUX_AMD64_SHA"; do
+            [ -n "$sha" ] || { echo "Missing checksum in dist/checksums.txt" >&2; exit 1; }
+          done
+
+          tap_dir="$(mktemp -d)"
+          trap 'rm -rf "$tap_dir"' EXIT
+          git clone --depth 1 "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/butttons/homebrew-tap.git" "$tap_dir"
+          mkdir -p "$tap_dir/Formula"
+          cat > "$tap_dir/Formula/mote.rb" <<EOF
+          class Mote < Formula
+            desc "Self-hosted iOS Simulator and Android Emulator fleet for humans and agents"
+            homepage "https://github.com/butttons/mote"
+            version "${VERSION}"
+            license "MIT"
+
+            on_macos do
+              on_arm do
+                url "https://github.com/butttons/mote/releases/download/v${VERSION}/mote-darwin-arm64.tar.gz"
+                sha256 "${DARWIN_ARM64_SHA}"
+              end
+              on_intel do
+                url "https://github.com/butttons/mote/releases/download/v${VERSION}/mote-darwin-amd64.tar.gz"
+                sha256 "${DARWIN_AMD64_SHA}"
+              end
+            end
+
+            on_linux do
+              on_arm do
+                url "https://github.com/butttons/mote/releases/download/v${VERSION}/mote-linux-arm64.tar.gz"
+                sha256 "${LINUX_ARM64_SHA}"
+              end
+              on_intel do
+                url "https://github.com/butttons/mote/releases/download/v${VERSION}/mote-linux-amd64.tar.gz"
+                sha256 "${LINUX_AMD64_SHA}"
+              end
+            end
+
+            def install
+              bin.install "mote"
+            end
+
+            service do
+              run [opt_bin/"mote", "daemon"]
+              keep_alive true
+              log_path var/"log/mote.log"
+              error_log_path var/"log/mote.log"
+            end
+
+            test do
+              assert_match version.to_s, shell_output("#{bin}/mote --version")
+            end
+          end
+          EOF
+
+          cd "$tap_dir"
+          git config user.name "mote-release-bot"
+          git config user.email "mote-release-bot@users.noreply.github.com"
+          git add Formula/mote.rb
+          if git diff --cached --quiet -- Formula/mote.rb; then
+            echo "Formula/mote.rb already up to date for v${VERSION}"
+            exit 0
+          fi
+          git commit -m "mote v${VERSION}"
+          git push origin HEAD:main

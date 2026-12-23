@@ -1,0 +1,8 @@
+# Single bearer token for uploads, listing, deletes and private replays
+MOTE_CLOUD_TOKEN=replace-with-a-long-random-secret
+
+# Public base URL used for share links (optional, defaults to request origin)
+PUBLIC_BASE_URL=http://localhost:8787
+
+# Comma-separated allowed CORS origins (optional)
+CORS_ORIGINS=http://localhost:3333,http://localhost:5173

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c0d0e" />
+    <title>mote · Remote iOS &amp; Android simulators, straight from your Mac</title>
+    <meta
+      name="description"
+      content="The self-hosted alternative to per-minute cloud simulators. Lease isolated iOS Simulators and Android Emulators on your own Macs from any browser or coding agent. 60 fps hardware H.264 streaming, native HID touch, MCP support, and zero per-minute cloud bills."
+    />
+    <link rel="canonical" href="https://mote.now/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="mote" />
+    <meta property="og:title" content="mote · Remote iOS &amp; Android simulators, straight from your Mac." />
+    <meta
+      property="og:description"
+      content="The self-hosted alternative to per-minute cloud simulators. Lease isolated devices on your own Macs from any browser or coding agent. 60 fps hardware H.264 streaming, native HID touch, MCP, and zero per-minute cloud bills."
+    />
+    <meta property="og:url" content="https://mote.now/" />
+    <meta property="og:image" content="https://mote.now/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="mote · Remote iOS &amp; Android simulators, straight from your Mac." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="mote · Remote iOS &amp; Android simulators, straight from your Mac." />
+    <meta
+      name="twitter:description"
+      content="The self-hosted alternative to per-minute cloud simulators. Lease isolated devices on your own Macs from any browser or coding agent. 60 fps hardware H.264 streaming, native HID touch, MCP, and zero per-minute cloud bills."
+    />
+    <meta name="twitter:image" content="https://mote.now/og.png" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap"
+    />
+    <script>
+      (function () {
+        var pref = "system";
+        try {
+          var raw = localStorage.getItem("mote.theme");
+          if (raw === "light" || raw === "dark" || raw === "system") pref = raw;
+        } catch (e) {}
+        var resolved =
+          pref === "system"
+            ? window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
+              ? "light"
+              : "dark"
+            : pref;
+        document.documentElement.dataset.theme = resolved;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", resolved === "light" ? "#ffffff" : "#0c0d0e");
+      })();
+    </script>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

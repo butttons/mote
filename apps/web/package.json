@@ -1,0 +1,36 @@
+{
+  "name": "@mote/web",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "mote landing page and web UI (Effect UI + Vite)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "deploy": "vite build && cf deploy ./dist --profile personal",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:tear": "tear test src/api/host-pairing.tear.ts src/api/recordingPlayer.tear.ts --runs 200"
+  },
+  "dependencies": {
+    "effect": "^4.2.1",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@anomaly/tear": "^0.4.0",
+    "@effect/platform-node": "^4.2.1",
+    "@effect/ui-devtools": "^4.2.1",
+    "@effect/vitest": "^4.2.1",
+    "@playwright/test": "^1.66.1",
+    "@types/qrcode": "^1.5.6",
+    "cf": "^1.1.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.175.0"
+  }
+}

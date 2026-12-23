@@ -1,0 +1,15 @@
+[
+  {
+    "version": "0.1.0",
+    "date": "2026-12-23",
+    "capabilities": ["snapshot", "videoWs", "wsInput", "recordings", "logs", "install", "deviceOverrides", "forward"],
+    "highlights": [
+      "Single Go binary for iOS Simulators and Android Emulators (CLI, HTTP/WS daemon, and MCP server with 38 tools, prompts, and resources).",
+      "Multi-port zero-LAN reverse tunneling (`mote forward <id> 8081 5100 --print-expo-url <scheme>`) over Mote's authenticated WebSocket — no ngrok, VPN, or LAN required.",
+      "Built-in browser viewer with adaptive 60fps H.264 streaming (WebCodecs + MJPEG fallback), live logs, and zero-token localhost access.",
+      "Trimmed public `/r/:id` PR replays with `mote mark` bookmarks, `mote inspect` timeline summaries, and `mote share --from/--to` cropping.",
+      "Native accessibility snapshots, taps, fills, swipes, waits, visual diffs, batch actions, `mote attach`, iOS & Android `--persist` sessions, and Tailscale Serve/Funnel support.",
+      "Native device controls: dark mode, Dynamic Island screenshots (`--window --long-press`), push notifications (`--push-type`), file push, accessibility text sizes, and host pruning."
+    ]
+  }
+]

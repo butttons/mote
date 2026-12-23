@@ -1,0 +1,7 @@
+packages:
+  - "apps/web"
+  - "apps/cloud"
+  - "apps/telemetry"
+allowBuilds:
+  esbuild: true
+  workerd: true

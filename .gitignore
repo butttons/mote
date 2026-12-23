@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+.cloudflare/
+__pycache__/
+bench-videos/
+
+# Viewer bundled into the Go binary (filled by ./motex build)
+apps/cli/internal/webui/assets/*
+!apps/cli/internal/webui/assets/.gitkeep

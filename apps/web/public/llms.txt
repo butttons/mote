@@ -1,0 +1,683 @@
+# mote - Coding Agent Setup Playbook
+
+> Remote iOS & Android simulators, straight from your Mac. Self-hosted, H.264/WebCodecs streaming with MJPEG fallback, **Mote v0.1 native API** (accessibility snapshots, HID input, fast screenshots, batch actions, app bootstrap, permissions, live logs, recordings, session persistence), MCP (tools, prompts, resources), and a zero-dependency Go CLI.
+>
+> **Target completion time:** `< 2 min` when Xcode and Node.js 22+ are already installed.
+> **Viewer:** https://mote.now/app
+> **Repository:** https://github.com/butttons/mote
+> **Runner requirement:** none - native `mote` commands/API/MCP do **not** need XCUITest or any external runner.
+
+---
+
+## Goal
+
+Bring up a healthy `mote` host daemon, verify `GET /api/health`, pair the viewer, and connect your coding agent via MCP (`mote mcp`) or the native CLI. Follow the steps in order. Do not reinstall tools that already pass `doctor`.
+
+---
+
+## Architecture & Why mote Is Fast
+
+Most mobile automation stacks wrap an XCUITest / WebDriverAgent HTTP bridge on iOS or fork `adb shell uiautomator dump` + `adb shell input` subprocesses on Android, paying hundreds of milliseconds to several seconds of runner-install and IPC overhead per step. `mote` bypasses both layers completely inside a single zero-dependency Go binary:
+
+- **iOS - persistent native CoreSimulator driver (`ios-driver`):** Talks directly to CoreSimulator's accessibility (`AXUIElement`) and HID (`IndigoHID` on iOS 26 / `dtuhidd` on iOS 27+) layers with zero XCUITest or WebDriverAgent runner app installed on the simulator. Touch, swipe, keyboard (`keys`), and hardware button (`home`/`lock`/`app_switcher`) bursts are pipelined over a persistent process with a single completion barrier (`~50-80 ms` snapshots, `~23-45 ms` Home, `~270-400 ms` swipes).
+- **iOS - ~3 ms SpringBoard alert detection without OCR stalls:** `autoDismissAlerts` checks `FrontMostApp` on SpringBoard first before falling back to hit-testing or Vision OCR, detecting and dismissing Location, Notifications, and ATT (`Ask App Not to Track`) prompts in milliseconds.
+- **Android - 19 KB persistent on-device `UiAutomation` driver (`MoteDriver.dex`):** Runs a tiny HTTP keep-alive daemon directly on the emulator with zero per-command `adb shell` forks: `~4-12 ms` accessibility dumps, instant `ACTION_SET_TEXT` form fills with hint detection (`showingHint`), `SOURCE_TOUCHSCREEN` touch injection, wall-clock-paced async swipes, and direct `UiAutomation` hardware button/clear calls.
+- **Pre-warmed isolated clones & live streaming:** Maintains a warm pool of booted iOS clones for sub-second `mote lease` with full per-session isolation, H.264/WebCodecs 60 fps streaming, actor-tagged HITL (`human` / `agent` / `system`), and single-round-trip `mote batch` (up to 100 actions).
+
+---
+
+## How to set up a host & pair a client
+
+### Step 0 - Install `mote`
+
+```bash
+# macOS / Linux (sha256-verified, non-interactive - safest for coding agents):
+curl -fsSL https://mote.now/install.sh | sh
+
+# macOS via Homebrew (pass NONINTERACTIVE=1 in coding agents to avoid Homebrew's tap-trust [y/n] prompt):
+NONINTERACTIVE=1 brew install butttons/tap/mote
+```
+
+For Linux VMs or laptops that only connect to a remote Mac host (remote client mode), skip Steps 2-3 and run `mote host add <mac-host-url> --name <name> --token "$MOTE_AUTH_TOKEN"` followed by `mote doctor --json` (which automatically detects remote-client mode and checks the remote host's `/api/health`).
+
+### Step 1 - Run `doctor --json` to inspect prerequisites
+
+```bash
+mote doctor --json
+```
+
+`doctor --json` checks 15 items (`xcrun-simctl`, `adb`, `ffmpeg`, `swiftc`, `clang`, `cloudflared`, `ngrok`, `tailscale`, `screen-recording`, `accessibility`, `config`, `hosts`, `daemon`, `storage`, `telemetry`) and prints a structured JSON report. `cloudflared`, `ngrok`, `tailscale`, `screen-recording`, `accessibility`, unconfigured `storage`, and `telemetry` are optional (`"required": false`) so local-only setups pass without them:
+
+```json
+{
+  "ok": false,
+  "checks": [
+    { "id": "xcrun-simctl", "name": "xcrun simctl", "required": true, "ok": true, "detail": "iOS 26.5 runtime available", "path": "/usr/bin/xcrun", "version": "26.5" },
+    { "id": "adb", "name": "adb", "required": true, "ok": true, "detail": "Android Debug Bridge version 1.0.41", "path": "/opt/homebrew/bin/adb", "version": "1.0.41" },
+    { "id": "ffmpeg", "name": "ffmpeg", "required": true, "ok": true, "detail": "ffmpeg version 8.0.1", "path": "/opt/homebrew/bin/ffmpeg", "version": "8.0.1" },
+    { "id": "swiftc", "name": "swiftc", "required": true, "ok": true, "detail": "Swift version 6.0" },
+    { "id": "clang", "name": "clang", "required": true, "ok": true, "detail": "Apple clang version 17.0" },
+    { "id": "cloudflared", "name": "cloudflared", "required": false, "ok": true, "detail": "cloudflared version 2026.10.2", "path": "/opt/homebrew/bin/cloudflared", "version": "2026.10.2" },
+    { "id": "ngrok", "name": "ngrok", "required": false, "ok": false, "detail": "not found", "hint": "brew install ngrok/ngrok/ngrok" },
+    { "id": "tailscale", "name": "tailscale", "required": false, "ok": true, "detail": "tailscale 1.80.0", "path": "/opt/homebrew/bin/tailscale", "version": "1.80.0" },
+    { "id": "screen-recording", "name": "Screen Recording", "required": false, "ok": true, "detail": "granted" },
+    { "id": "accessibility", "name": "Accessibility", "required": false, "ok": true, "detail": "granted" },
+    { "id": "config", "name": "config.json", "required": true, "ok": false, "detail": "not found", "hint": "mote host init" },
+    { "id": "hosts", "name": "hosts", "required": true, "ok": true, "detail": "1 configured: localhost (http://127.0.0.1:6080)" },
+    { "id": "daemon", "name": "daemon", "required": true, "ok": false, "detail": "unreachable", "hint": "mote host start" },
+    { "id": "storage", "name": "recording storage", "required": false, "ok": true, "detail": "not configured (recordings stay local)" },
+    { "id": "telemetry", "name": "telemetry", "required": false, "ok": true, "detail": "enabled" }
+  ],
+  "missing": ["config", "daemon"],
+  "installHints": ["mote host init", "mote host start"],
+  "summary": { "passed": 12, "failed": 3, "total": 15 }
+}
+```
+
+How to interpret the result:
+- **`config` and `daemon`:** Initialized/started in Step 3 (`mote host init` / `mote host start`). Do not treat them as missing system binaries.
+- **`adb`:** Only required if you intend to lease Android emulators. Skip if iOS-only.
+- **`cloudflared` / `ngrok` / `tailscale`:** You need one tunnel provider. `doctor` checks all three; `mote host start --tunnel ngrok`, `--tunnel tailscale` (private tailnet via `tailscale serve`), and `--tunnel tailscale-funnel` (public via `tailscale funnel`) all work.
+- **`ffmpeg`:** Required for H.264 streaming and `--record` MP4 capture.
+
+### Step 2 - Install ONLY what is missing
+
+Run only the commands corresponding to failed checks from Step 1:
+
+```bash
+# If "cloudflared" failed (pick one; cloudflared requires no account):
+brew install cloudflared
+# Alternative tunnel provider:
+# brew install ngrok/ngrok/ngrok
+
+# If "ffmpeg" failed (required for H.264 streaming & --record MP4 capture):
+brew install ffmpeg
+
+# Optional - only if "adb" failed and you need Android emulators:
+brew install --cask android-platform-tools
+```
+
+If `xcrun-simctl` failed on macOS, ensure Xcode is installed and has at least one iOS Simulator runtime (`xcodebuild -downloadPlatform iOS`, or Xcode > Settings > Components), then select it with `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`. Native iOS helpers compile once with `clang` on first use: `ios-driver` is the primary persistent native helper, while `ios-ax-tree`, `ios-hid-input`, `ios-screenshot`, and `ios-video-stream` are standalone/video helpers.
+
+### Step 3 - Initialize, start the host with a tunnel, and verify `GET /api/health`
+
+```bash
+# Once: writes ~/.config/mote/config.json, generates ~/.config/mote/auth-token (chmod 600),
+# and prints a pairing URL (token stays in the URL #pair= fragment, never sent to a server).
+mote host init
+
+# Then start the daemon on :6080 and open an HTTPS tunnel (run in a dedicated terminal/background):
+mote host start --tunnel
+```
+
+`mote host init` flags: `--port <port>` (default `6080`), `--url <public-url>` (for remote pairing links), `--install-launchd` (writes `~/Library/LaunchAgents/com.mote.daemon.plist` and prints the `launchctl bootstrap` command). `mote host start` flags: `--port`, `--host`, `--tunnel [cloudflared|ngrok|tailscale|tailscale-funnel]`. `host start` auto-creates missing config/token on first run. `mote host pair [--url <public-url>] [--name <name>] [--show-token] [--json]` re-prints pairing info and a colleague CLI snippet.
+
+What `host start --tunnel` does:
+1. Starts the local daemon on `http://127.0.0.1:6080` serving `/app`, `/api/*`, `/api/ws`, and `/api/sessions/:id/{video,logs,batch,install,...}`.
+2. Opens a `cloudflared`, `ngrok`, or `tailscale` HTTPS tunnel and prints the tunnel URL and pairing URL (`https://mote.now/app#pair=...`).
+
+Wait 2-5 seconds for the daemon and tunnel to come up, then verify (never print the token):
+
+```bash
+# 1. Local daemon health (must return HTTP 200 JSON with status: "online"):
+curl -fsS -H "Authorization: Bearer $(cat ~/.config/mote/auth-token)" \
+  http://127.0.0.1:6080/api/health
+
+# 2. Tunnel health (replace $TUNNEL_URL with the URL printed by host start):
+curl -fsS -H "Authorization: Bearer $(cat ~/.config/mote/auth-token)" \
+  "$TUNNEL_URL/api/health"
+
+# 3. CLI status and full doctor pass:
+mote status --json
+mote doctor --json
+```
+
+Expected `GET /api/health` response shape:
+
+```json
+{
+  "host": "your-mac",
+  "status": "online",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "capabilities": {
+    "videoWs": true,
+    "wsInput": true,
+    "logs": true,
+    "logsWs": true,
+    "install": true,
+    "config": true,
+    "renameSession": true,
+    "recordings": true,
+    "snapshot": true,
+    "forward": true
+  },
+  "activeSessions": 0,
+  "maxSessions": 4
+}
+```
+
+`status` is `"online"` when both iOS and Android are available and `"degraded"` if only one platform is available.
+
+> **Tip:** To keep the host running permanently via macOS `launchd` with a custom domain, run `mote host init --url https://sim.example.com --install-launchd` and point one ingress rule (`sim.example.com -> http://127.0.0.1:6080`) at it.
+
+### Step 4 - Open the viewer, pair remote hosts
+
+- **Same Mac (no token, no pairing):** after `mote host start`, open `https://mote.now/app/localhost/sessions` or `http://localhost:6080` (the daemon serves the viewer itself, bundled in the binary). This works because `MOTE_LOCAL_TRUST=1` allows localhost requests from `MOTE_TRUSTED_ORIGINS` without a bearer token; set `MOTE_LOCAL_TRUST=0` or open `http://localhost:6080` directly to lock it down. Viewer URLs are `/app/<host>/sessions[/<id>]`, `/app/<host>/recordings[/<id>]`, `/app/<host>/settings`, where `<host>` is the daemon's `host[:port]` (`localhost` for the default port).
+- **Tunnels and other hostnames are API-only:** the daemon does not serve the viewer on a public hostname; use `https://mote.now/app` and pair once per browser. On the LAN the daemon serves the viewer but still requires the token.
+
+- **Pairing link (remote hosts):** open the printed `https://mote.now/app#pair=...` URL (or your own viewer base via `host init --url` / `host pair --url`). The viewer decodes `{ url, token?, name? }` from the URL fragment, saves it to browser `localStorage` (`mote.hosts`, `mote.active-host`), and strips the hash with `history.replaceState`. The viewer's **Pair device (QR)** modal also renders an in-browser QR code and a copyable `mote host add` CLI command.
+- **Manual host:** in the viewer's Host Switcher, add the host URL (e.g. `https://sim.example.com` or `http://127.0.0.1:6080`) and its bearer token.
+- **Remote CLI:** load the host's bearer token into `MOTE_AUTH_TOKEN` from your secret manager without echoing it, then:
+
+```bash
+mote host add https://sim.example.com --name mac-mini --token "$MOTE_AUTH_TOKEN"
+mote host list   # prints "set"/"-" - never the token
+```
+
+Hosts persist in `~/.config/mote/hosts.json` (`[{ "name?", "url", "token?" }]`, `0600`). `MOTE_HOSTS` (comma-separated URLs) overrides the file; `MOTE_URL` + `MOTE_AUTH_TOKEN` target a single host. `mote lease` probes all hosts in parallel and picks the least-loaded / warmest.
+
+### Step 5 - Connect your coding agent
+
+#### Option A - MCP stdio server (recommended)
+
+Register `mote mcp` in your MCP client config (Claude Code, Cursor, Codex, Gemini CLI, OpenCode, etc.):
+
+```json
+{
+  "mcpServers": {
+    "mote": {
+      "command": "mote",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+On the **same Mac**, `mote mcp` automatically connects to `http://127.0.0.1:6080` using `~/.config/mote/auth-token`. From a **remote machine / Linux VM / CI runner**, inject the host env from your secret store - never commit tokens:
+
+```json
+{
+  "mcpServers": {
+    "mote": {
+      "command": "mote",
+      "args": ["mcp"],
+      "env": {
+        "MOTE_HOSTS": "https://sim.example.com",
+        "MOTE_AUTH_TOKEN": "<host-bearer-token-from-secret-manager>"
+      }
+    }
+  }
+}
+```
+
+**Registered MCP tools (42 tools, zero runner required):**
+
+| Tool | Purpose |
+| --- | --- |
+| `session_status` | Query configured mote hosts, available devices, and active sessions |
+| `session_lease` | Lease an isolated `ios` or `android` simulator session (claims the Warm Simulator Pool when ready) |
+| `session_stop` | Stop a leased simulator session |
+| `session_screenshot` | Capture a PNG screenshot (returns MCP image content + dimensions) |
+| `session_input` | Send tap, swipe, text, key, or hardware button input |
+| `session_open` | Launch an app by bundle/package ID (`com.apple.Preferences`) or open a deep-link URL (`myapp://...`) |
+| `session_snapshot` | Inspect the live accessibility tree (`@e1..@eN` refs, roles, labels, values, frames) with zero runner |
+| `session_tap` | Tap an element `ref` from `session_snapshot` (e.g. `"@e3"`), `selector`, or normalized coordinates (`x`, `y` in `0..1`); optional `settle: true` |
+| `session_fill` | Tap an element `ref`/`selector` and type `text` via native input; optional `settle: true` |
+| `session_scroll` | Scroll `up`/`down`/`left`/`right`/`top`/`bottom`/`refresh` with optional `amount` and `settle` |
+| `session_longpress` | Long-press by `ref`, `selector`, or `x`/`y` (optional `durationMs`) |
+| `session_swipe` | Swipe between normalized coordinates (`x1,y1` -> `x2,y2`) |
+| `session_type` | Type text into the focused input field |
+| `session_button` | Press `home`, `back`, or `app_switcher` |
+| `session_wait` | Wait for `text`, `absent`, or `selector` (`timeoutMs`, `exact`) |
+| `session_find` | Find elements by `selector`/`text` (or `existsOnly: true`) |
+| `session_diff` | Diff a fresh snapshot against the previous cached snapshot |
+| `session_batch` | Run up to 100 actions in one round trip (`POST /api/sessions/:id/batch`) |
+| `session_logs` | Fetch recent device logs for the session (REST fallback for live WS logs) |
+| `session_activity` | Read session activity entries (with `limit` / `actor: human|agent` filters) |
+| `session_device` | Get/set device settings (appearance/dark mode, locale, timezone, location, accessibility text size) |
+| `session_rotate` | Rotate the device orientation |
+| `session_shake` | Trigger a shake gesture |
+| `session_status_bar` | Override or clear status bar appearance (time, battery, network) |
+| `host_prune` | Reclaim host disk (stale temp files, expired recordings, orphaned clones, optional caches) |
+| `host_templates` | List device templates along with golden template (`mote-template-*`) status, warm/booting counts, and installed user apps |
+| `host_template_promote` | Atomically promote an active iOS clone session into `mote-template-<device>-<runtime>` and recycle the warm pool |
+| `host_template_reset` | Delete the golden template (`mote-template-<device>-<runtime>`) for an iOS device and optionally recycle its warm pool |
+| `host_pool_recycle` | Drain ready warm clones and cancel in-flight warm boots for a device (or all devices), then trigger fresh replenishment |
+| `session_clipboard` | Read or write the simulator clipboard |
+| `session_biometric` | Enroll or simulate Face ID / Touch ID match or mismatch |
+| `session_push` | Send a simulated push notification (supports `pushType`) |
+| `session_clear_data` | Clear an app's data container |
+| `session_state` | Save or restore app data state snapshots |
+| `session_pinch` | Send a pinch-to-zoom gesture |
+| `session_edge_swipe` | Send an edge swipe gesture |
+| `session_dismiss_alert` | Detect and dismiss a blocking system alert |
+| `session_apps` | List installed apps on the simulator |
+| `session_vitals` | Read CPU/memory vitals for the session |
+| `session_container` | Inspect an app's data container |
+| `session_prefs` | Read or write app preferences (`UserDefaults` / `SharedPreferences`) |
+| `session_web` | Inspect WebView content (`eval`, `console`, `network`) |
+
+Quick MCP smoke test:
+
+1. Call `session_status` -> verify your host is `ok: true` with available devices.
+2. Call `session_lease` with `{ "platform": "ios" }` -> capture `sessionId` and `viewUrl`.
+3. Call `session_open` with `{ "sessionId": "<sessionId>", "app": "com.apple.Preferences" }`.
+4. Call `session_snapshot` with `{ "sessionId": "<sessionId>" }` -> get `@e1..@eN` element refs.
+5. Call `session_tap` with `{ "sessionId": "<sessionId>", "ref": "@e3" }` or `session_fill` with `{ "sessionId": "<sessionId>", "ref": "@e2", "text": "Wi-Fi" }`.
+6. Call `session_batch` with `{ "sessionId": "<sessionId>", "actions": [{ "type": "wait", "text": "Wi-Fi" }, { "type": "snapshot" }] }`.
+7. Call `session_screenshot` with `{ "sessionId": "<sessionId>" }` -> confirm an image is returned.
+8. Call `session_stop` with `{ "sessionId": "<sessionId>" }` to release the device.
+
+#### Option B - Native CLI
+
+The repo ships a single self-contained pure Go stdlib binary (`apps/cli/bin/mote`) bundling the CLI, MCP server, and daemon (install via `curl -fsSL https://mote.now/install.sh | sh`, `brew install butttons/tap/mote`, or build from source):
+
+```bash
+# Build from a checkout (optional - faster cold starts):
+cd apps/cli && go build -o bin/mote . && export PATH="$PWD/bin:$PATH"
+
+# Or run the published CLI:
+mote --help
+mote status
+```
+
+---
+
+## How to install & launch an Expo / React Native app
+
+1. Add a tiny **`mote.json`** at the repo root (discovered from cwd or nearest parent):
+
+```json
+{
+  "ios": { "bundleId": "com.example.app", "easProfile": "preview-simulator" },
+  "android": { "packageId": "com.example.app", "easProfile": "preview-simulator" },
+  "autoDismissAlerts": true,
+  "grantPermissions": true
+}
+```
+
+Use `easProfile: "preview-simulator"` for standalone simulator builds (no Metro needed); use `development-simulator` + live Metro `--tunnel` only when you need unmerged branch code.
+
+2. Lease an isolated simulator and capture `sessionId` / `viewUrl`:
+
+```bash
+mote lease --platform ios --name "pr-123-ios" --idle 30m --json
+```
+
+3. Bootstrap from inside the repo:
+
+```bash
+mote ensure "$SESSION_ID"
+```
+
+`mote ensure <sessionId>`:
+- Reads session state (`installedUserApps[]`, `foregroundApp`) returned by `mote lease` / `mote snapshot` so it knows whether the app is already installed.
+- If missing, resolves the latest **finished** EAS build for `easProfile` via `eas build:list --platform <ios|android> --profile <easProfile> --status finished --limit 1 --json --non-interactive` (or uses the `eas` binary) and installs its `buildUrl`. The host caches artifacts by URL hash in `~/.cache/mote/builds/<sha256(url)>/` - repeated installs take ~2 s instead of re-downloading ~100 MB.
+- Pre-grants permissions (`xcrun simctl privacy <udid> grant all <bundleId>` on iOS; best-effort `adb shell pm grant` on Android) when `grantPermissions !== false`.
+- Launches the app and, when `autoDismissAlerts: true`, auto-dismisses known system alerts via native HID (recorded in activity + `markers.json`).
+
+Override per call with `--app <id>`, `--profile <easProfile>`, `--url <buildUrl>`, `--cwd <dir>`, `--grant-permissions` / `--no-grant-permissions`, `--auto-dismiss-alerts` / `--no-auto-dismiss-alerts`, or `--json`.
+
+4. Launch a different app or deep link separately:
+
+```bash
+mote open "$SESSION_ID" com.example.app
+# development-simulator (live Metro --tunnel) deep link - never use the legacy ?__expo_url= form:
+mote open "$SESSION_ID" "exp+<scheme>://expo-development-client/?url=${ENCODED_TUNNEL_URL}"
+```
+
+**Manual recipe** (if the app is not resolvable via EAS or you want a specific build):
+
+```bash
+eas build:list --platform ios --profile preview-simulator --status finished --limit 1 --json
+BUILD_ID="<eas-build-id>"
+BUILD_URL="$(eas build:view "$BUILD_ID" --json | jq -r '.artifacts.buildUrl')"
+
+# URL install through the API (no local Xcode needed; launch: true opens it immediately):
+curl -fsS -X POST "https://sim.example.com/api/sessions/$SESSION_ID/install" \
+  -H "Authorization: Bearer $MOTE_AUTH_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"url\":\"$BUILD_URL\",\"launch\":true}"
+```
+
+---
+
+## How to build, install & launch a raw Swift / Xcode iOS app
+
+Mote has zero dependency on Expo or React Native; `ios-ax-tree` reads standard `UIAccessibility`/SwiftUI accessibility elements directly.
+
+1. Inspect the Xcode scheme / bundle ID and check the host iOS runtime version (from `mote doctor --json` on the host, or `GET /api/devices`).
+2. Build for the simulator:
+
+```bash
+xcodebuild -scheme <Scheme> \
+  -sdk iphonesimulator \
+  -destination 'generic/platform=iOS Simulator' \
+  -configuration Debug \
+  -derivedDataPath /tmp/<app>-derived build
+```
+
+**Match the host iOS runtime:** if the project's deployment target is newer than the host's simulator runtime, lower it at build time - e.g. project targets iOS 26.5 on a host running iOS 26.4:
+
+```bash
+IPHONEOS_DEPLOYMENT_TARGET=26.0 xcodebuild -scheme <Scheme> -sdk iphonesimulator \
+  -destination 'generic/platform=iOS Simulator' -configuration Debug \
+  -derivedDataPath /tmp/<app>-derived build
+```
+
+3. Add `mote.json` **without** `easProfile` (raw Xcode builds are not resolvable through EAS; install them yourself and let `mote open` launch):
+
+```json
+{
+  "ios": { "bundleId": "app.example.app" },
+  "autoDismissAlerts": true,
+  "grantPermissions": true
+}
+```
+
+4. Tar the built `.app` and upload it to the leased session:
+
+```bash
+APP_PATH="/tmp/<app>-derived/Build/Products/Debug-iphonesimulator/<App>.app"
+tar -czf /tmp/<App>.app.tar.gz -C "$(dirname "$APP_PATH")" "$(basename "$APP_PATH")"
+
+curl -fsS -X POST "https://sim.example.com/api/sessions/$SESSION_ID/install" \
+  -H "Authorization: Bearer $MOTE_AUTH_TOKEN" \
+  -H "Content-Type: application/octet-stream" \
+  -H "X-Filename: <App>.app.tar.gz" \
+  --data-binary @/tmp/<App>.app.tar.gz
+```
+
+- `X-Filename` is the preferred header (`?filename=<name>` is also accepted).
+- Accepted uploads: `.tar.gz` / `.tgz` / `.zip` containing a `.app` bundle (iOS), or a `.apk` (Android).
+- Works from any machine without local Xcode; the viewer at `/app` also accepts drag-and-drop onto the device stage.
+
+5. Launch and verify:
+
+```bash
+mote open "$SESSION_ID" app.example.app
+mote snapshot "$SESSION_ID"   # expect @e1..@eN refs and foregroundApp = app.example.app
+```
+
+---
+
+## How to run the fast agent UI loop
+
+```bash
+# 1. Lease an isolated clone (reuses a pre-booted iOS warm-pool clone when ready)
+mote lease --platform ios --name "pr-123-ios" --idle 30m --json
+SESSION_ID="<session-id from lease output>"
+
+# 2. Install + launch from mote.json (build cache, permissions, alert dismissal)
+mote ensure "$SESSION_ID"
+
+# 3. Inspect the live accessibility tree (@e1..@eN refs, roles, labels, values, frames)
+mote snapshot "$SESSION_ID"
+
+# 4. Drive natively (--settle returns a UI diff + fresh elements; refs go stale after mutations)
+mote tap "$SESSION_ID" @e3 --settle        # aliases: press, click
+mote fill "$SESSION_ID" @e2 "hello@example.com" --settle
+mote scroll "$SESSION_ID" down --settle
+mote swipe "$SESSION_ID" 0.5 0.8 0.5 0.3 --settle
+mote longpress "$SESSION_ID" @e3 800 --settle
+mote wait "$SESSION_ID" text "Welcome" --timeout 10000
+mote find "$SESSION_ID" "label=Continue"
+mote find "$SESSION_ID" text "Welcome" exists
+mote diff "$SESSION_ID"
+
+# 5. Single-round-trip multi-step flow
+mote batch "$SESSION_ID" '[{"type":"tap","ref":"@e3"},{"type":"wait","text":"Email"},{"type":"snapshot"}]'
+
+# 6. Capture + read activity, then always release the session
+mote screenshot "$SESSION_ID" --out /tmp/pr-123/shot.png
+mote activity "$SESSION_ID" --limit 20
+mote stop "$SESSION_ID"
+```
+
+| Command | What it does |
+|---|---|
+| `mote lease --platform <ios\|android>` | Create an isolated clone. Flags: `--device <template>`, `--name`, `--label <text>`, `--no-pool`, `--idle <10m\|30m\|1h\|off>`, `--idle-timeout-sec <n>`, `--record` / `--no-record`, `--persist` / `--no-persist`, `--auto-dismiss-alerts`, `--agent`, `--git-commit`, `--git-branch`, `--url`, `--json` (auto-links GitHub git badge when available). Claims the Warm Simulator Pool unless `--no-pool` is passed. Prints session ID and viewer URL. |
+| `mote ensure <sessionId>` | Reads `mote.json` (cwd or nearest parent), checks what's installed (`installedUserApps` / `foregroundApp`; Android infers `foregroundApp` from the AX tree when `dumpsys` is empty or stuck on a launcher), installs the app from the host build cache or latest finished EAS build if missing, pre-grants permissions, launches it, and auto-dismisses initial system alerts. `--url` or `--force` forces reinstall and reports `alreadyInstalled: false`, `replaced: true` when replacing an installed app. |
+| `mote open <sessionId> <app-or-url>` | Launch a bundle/package ID (`com.example.app`, `com.apple.Preferences`) or a deep link (`exp+<scheme>://...`). Pass `--force-stop` on Android to run `am force-stop` before launching, or `--wait-for <text>` to wait for visible text after launch. |
+| `mote forward [sessionId] <port...>` | Zero-LAN session-scoped reverse TCP tunnel over WS (`<port>` or `<local>:<remote>`, `<local>:0`, `--auto-port`, `--print-expo-url <scheme>`, `--host`, `--json`); iOS shared loopback, Android `adb reverse`. |
+| `mote snapshot <sessionId>` | Live accessibility tree with `@e1..@eN` refs, roles, labels, values, frames (zero runner). |
+| `mote tap <sessionId> <@ref \| selector \| x y>` | Tap an element or normalized `0..1` coordinate. `press` and `click` are aliases. |
+| `mote fill <sessionId> <@ref \| selector> <text>` | Tap an element and type text via native input (replaces via Cmd+A + Backspace). |
+| `mote scroll <sessionId> <up\|down\|left\|right\|top\|bottom\|refresh> [amount]` | Semantic scroll (amount `0.1..1.0`, default `0.6`). |
+| `mote swipe <sessionId> <x1> <y1> <x2> <y2> [durationMs]` | Normalized coordinate swipe. |
+| `mote longpress <sessionId> <@ref \| selector \| x y> [durationMs]` | Press and hold (default `800ms`). |
+| `mote wait <sessionId> <text "..." \| absent "..." \| selector>` | Poll snapshots until the condition holds (`--timeout <ms>`, default `10000`, accepts fractional seconds like `0.4s`). |
+| `mote find <sessionId> <selector-or-text \| text\|role\|label\|id\|value "..."> [exists]` | Query elements by selector or text. `mote find <id> text "..." exists` (or `--exists`) prints only `true`/`false`; use `--json` for count/elapsed/elements. |
+| `mote batch <sessionId> [<actions-json> \| --file <path> \| --stdin] [--continue-on-error]` | Execute 1-100 actions in one `POST /api/sessions/:id/batch` round trip. Action types: `tap`, `fill`, `scroll`, `longpress`, `swipe`, `text`/`type`, `key`, `button`, `home`/`back`, `wait`, `snapshot`, `find`, `diff`, `open`, `screenshot`. MCP: `session_batch`. |
+| `mote diff <sessionId>` | Fresh snapshot diffed against the previous cached snapshot (added/removed/changed). Also supports `mote diff --visual <before.png> <after.png>` for pixel diffs. |
+| `mote mark <sessionId> "<label>"` | Bookmark a timestamp in the session recording for later clip trimming with `mote share --from/--to`. |
+| `mote inspect <recordingId> [--errors] [--logs]` | Print a timeline summary of a finalized recording, including slowest/failed steps and optional error/log filters. |
+| `mote file push <sessionId> <localPath>` | Push a local fixture, CSV, PDF, or media file into the simulator's Downloads directory. |
+| `mote push <sessionId> ... [--push-type <type>]` | Send a simulated push notification (optional `--push-type`, e.g. `alert`, `background`, `liveactivity`). |
+| `mote activity <sessionId> [--limit N] [--actor human\|agent]` | Read actor-tagged session activity (`[human]` / `[agent]` / `[system]`). MCP: `session_activity`. |
+| `mote logs [sessionId] [--lines N]` | Print recent device logs as plain text (`--json` preserved). Filter with `--app <pkg>`, `--tag <tag>`, `--grep <substr>`. |
+| `mote vitals [sessionId]` | Print CPU/memory vitals with `scope` (`"app"` / `"emulator"`), `cpuNote`, and `cpuCores`. |
+| `mote share <recordingId>` | Upload a finalized recording (or trimmed clip via `--from`/`--start` and `--to`/`--end`, rebasing markers, vitals, and logs) to Mote Cloud; timeout errors hint to trim. |
+| `mote screenshot <sessionId> [--out\|-o <file>]` | Capture a PNG artifact. Supports `--window --long-press <nx> <ny> <ms>` for Dynamic Island expanded captures on macOS. |
+| `mote template list\|promote\|reset` | Manage iOS golden templates (`mote-template-<device>-<runtime>`) over HTTP without SSH: `list`, `promote <sessionId> [--no-recycle]`, `reset --device <name\|id> [--runtime <ver>] [--no-recycle]`. |
+| `mote pool recycle` | Drain ready warm simulator pool clones and cancel in-flight warm boots (`[--device <name\|id>] [--runtime <ver>] [--host <name\|url>]`), then trigger fresh replenishment. |
+| `mote stop <sessionId>` | Release the lease and finalize any recording (alias: `close`). |
+| `mote type` / `mote back` / `mote home` | Type into the focused field, or press Android back / iOS home. |
+
+- **`--settle`** on `tap` / `press` / `click` / `fill` / `scroll` / `swipe` / `longpress` / `type` / `back` / `home`: captures a pre-action snapshot, waits for the UI to settle after the action, and returns the diff plus fresh elements. Only run a bare `snapshot` when you need the next target.
+- **Selectors** (accepted anywhere `<@ref | selector>` is): `label=Continue`, `id=submit`, `role=AXButton enabled=true` (and combined forms). Prefer refs from `snapshot` or selectors over hardcoded pixel coordinates.
+- **`--json`** works on every command; boolean flags accept `--flag=true`; a bare `--timeout` with no value exits with an error.
+- **Warm Simulator Pool:** the daemon keeps pre-booted iOS clones ready (`MOTE_WARM_POOL_SIZE`, default `1`; `MOTE_WARM_POOL_DEVICES`). Tune live via `PATCH /api/config {"warmPoolSize":2}`; `GET /api/devices` reports `warm` / `booting`. Android emulators are always cold-booted.
+- **Go thin CLI (`apps/cli/`):** pure Go stdlib rewrite of the hot path (`status`, `lease`, `open`, `snapshot`, `tap`/`press`/`click`, `fill`, `type`, `scroll`, `swipe`, `longpress`, `wait`, `find`, `diff`, `activity`, `back`, `home`, `stop`/`close`, `screenshot`, `batch`, plus `host`, `doctor`, `ensure`, `mcp`). Same `MOTE_HOSTS` / `MOTE_URL` / `MOTE_AUTH_TOKEN` env.
+
+#### Native batch API (`POST /api/sessions/:id/batch` / `mote batch` / `session_batch`)
+
+Send 1-100 actions in one request (`stopOnError` defaults to `true`):
+
+```json
+{
+  "actions": [
+    { "type": "tap", "ref": "@e3", "settle": true },
+    { "type": "fill", "selector": "label=Email", "text": "user@example.com" },
+    { "type": "wait", "text": "Welcome", "timeoutMs": 10000 },
+    { "type": "snapshot" }
+  ],
+  "stopOnError": true
+}
+```
+
+Each result includes `index`, `type`, `ok`, `elapsedMs`, and payload or `error`/`code`; the response includes total `elapsedMs` and optional `stoppedAt`.
+
+#### Live device logs
+
+- **WebSocket:** `WS /api/sessions/:id/logs?token=<token>` streams JSON `DeviceLogEntry` frames `{ ts, level, tag, message }` from `os_log` (`xcrun simctl spawn <udid> log stream --style compact --level info`) on iOS or `adb logcat -v time` on Android, with 100-entry replay and 256 KB backpressure.
+- **REST:** `GET /api/sessions/:id/logs?lines=200` returns `{ lines, updatedAt }`. MCP: `session_logs`.
+- The viewer **Logs** drawer switches to live WS automatically when `capabilities.logsWs` is true.
+
+#### One-click app install
+
+- **Viewer:** drop an `.apk` / `.tar.gz` / `.tgz` / `.zip` onto the device stage or paste a build URL in the **Install** bar.
+- **API (URL):** `POST /api/sessions/:id/install` with `{ "url": "$BUILD_URL", "launch": true }`.
+- **API (upload):** `POST /api/sessions/:id/install?filename=app.tar.gz&launch=true` (or header `X-Filename`) with `Content-Type: application/octet-stream` and the artifact bytes.
+
+---
+
+## How to handle permissions, ATT alerts & popups
+
+- Set **`grantPermissions: true`** and **`autoDismissAlerts: true`** in `mote.json` (both default to on in `mote ensure`; opt out with `--no-grant-permissions` / `--no-auto-dismiss-alerts`).
+- **Pre-grant on install:** the daemon runs `xcrun simctl privacy <udid> grant all <bundleId>` on iOS and best-effort `adb shell pm grant` on Android right after installing, so location/camera/photos/notification prompts usually never appear.
+- **Auto-dismiss system alerts:** when `autoDismissAlerts: true`, the daemon inspects snapshots for known blocking system alerts and taps the highest-priority button via native HID, recording each dismissal in session activity + `markers.json` (returned as `dismissedAlerts`). Priority order:
+  1. `Ask App Not to Track` (iOS ATT - preferred over `Allow`)
+  2. `Allow While Using App` / `While using the app` (location)
+  3. `Allow` (notifications, camera, photos, contacts, etc.)
+  4. `Continue` when an Expo Dev Client welcome sheet is detected
+- **Gotcha - Apple excludes ATT from `simctl privacy grant all`:** the "Ask App Not to Track" prompt can still appear despite `grant all`, which is exactly why `autoDismissAlerts` exists. Do not assume `grantPermissions` alone dismisses ATT; verify with `mote snapshot` / `mote find <id> text "Ask App Not to Track"` if a run looks stuck.
+- Per-call override: `mote open "$SESSION_ID" <app> --auto-dismiss-alerts`.
+
+---
+
+## How to collaborate with a human (HITL)
+
+- Share the session URL `https://mote.now/app/<host>/sessions/<id>` (printed by `mote lease` as `viewUrl`). The human watches the live 60 fps stream in the viewer.
+- The viewer rail has two modes: **View only** (watch) and **Interact** (control). Switching to **Interact** lets the human tap/type directly on the device; those inputs travel over `WS /api/sessions/:id/input` and are tagged `actor: "human"`.
+- HTTP/CLI/API actions are tagged `actor: "agent"`; lifecycle events (lease, install, stop) are `actor: "system"`. Recording markers carry the same actor.
+- Read who did what:
+
+```bash
+mote activity "$SESSION_ID" --limit 50
+mote activity "$SESSION_ID" --actor human   # only human interactions
+mote activity "$SESSION_ID" --actor agent --json
+# Lines print as: [human] 15:04:05 tap @e3 "Continue"  vs  [agent] 15:04:06 fill @e7 "user@example.com"
+```
+
+API: `GET /api/sessions/:id/activity?limit=&actor=` returns `{ sessionId, activity }`. MCP: `session_activity`.
+
+**Collaboration etiquette:** while a human is interacting, pause autonomous taps, run `mote activity <id> --actor human` to see what they changed, then `mote snapshot` before resuming. Keep the session running for them; don't stop a session a human is actively using without asking.
+
+---
+
+## How to record & share replays
+
+- **Host-wide default:** `recordByDefault` (default `false`; env `MOTE_RECORD_BY_DEFAULT`) - enable via `PATCH /api/config {"recordByDefault":true}` or the viewer Settings toggle.
+- **Per-lease override:** `mote lease --record` forces recording on; `mote lease --no-record` forces it off even when `recordByDefault` is `true`. An explicit `record` boolean in `POST /api/sessions` always wins.
+- **Finalize:** `mote stop <sessionId>` finalizes the session's `.mp4` + `markers.json` (timed activity markers, actor-tagged) under `MOTE_RECORDINGS_DIR` (default `~/.local/share/mote/recordings`). Recording is not finalized until the session is stopped.
+- **Retention:** `recordingRetentionDays` (default `7`; `0` = keep forever; env `MOTE_RECORDING_RETENTION_DAYS`). Expired recordings are cleaned on startup and periodically.
+- **Share & browse:** `https://mote.now/app/<host>/recordings/<id>` (Recordings gallery under the Sessions | Recordings tabs; player supports timeline scrubbing + markers). API: `GET /api/recordings`, `GET /api/recordings/:id`, `GET /api/recordings/:id/video`, `GET /api/recordings/:id/thumbnail`.
+
+---
+
+## How to self-host the Web UI
+
+`apps/web` is a **100% static Vite SPA** - landing page `/` + viewer `/app`; no server runtime and no backend to deploy. The browser connects directly to whichever `mote` host you configure.
+
+```bash
+pnpm install && pnpm --filter @mote/web build   # -> apps/web/dist
+```
+
+- **Cloudflare Workers Assets:** `pnpm --filter @mote/web run deploy` builds and runs `cf deploy ./dist` using `apps/web/cloudflare.config.ts` (update its custom domain to yours).
+- **Cloudflare Pages / Vercel / Netlify / any static host:** set the publish directory to `apps/web/dist` and add an SPA rewrite `/* -> /index.html` (200) or `_redirects` file. No build command needed if you upload the prebuilt `dist`.
+- **Local preview:** `pnpm --filter @mote/web preview` (Vite preview proxies `/api` to `MOTE_API_URL`, default `http://127.0.0.1:6080`).
+- **Pairing links:** pass `--url https://mote.example.com` to `mote host init` or `mote host pair` (or set `MOTE_VIEW_URL`) so pairing links point at your viewer.
+- **CORS:** `mote host start --tunnel` enables CORS for any origin (`MOTE_CORS_ORIGIN` defaults to `*`), so a self-hosted viewer on another origin can connect. Lock it down with `MOTE_CORS_ORIGIN=https://mote.example.com`.
+
+---
+
+## Do / Don't
+
+**Do**
+
+- DO use native `mote` commands/API/MCP (`mote mcp`, `apps/cli/bin/mote`, `mote`, or HTTP/WS) for all device interaction.
+- DO lease with a fresh, unique `--name` per run and always `mote stop <sessionId>` on success, failure, or abort (add a `trap cleanup EXIT` in scripts); verify with `mote status`.
+- DO run `mote ensure` from inside the project so it finds `mote.json`; use `easProfile: "preview-simulator"` for standalone Expo QA builds.
+- DO pass `--settle` to actions and reuse the returned diff + fresh elements; prefer `@ref`s / semantic selectors (`label=...`, `id=...`, `role=...`) over coordinates; use `wait` and `find ... exists` for transitions.
+- DO match raw Xcode simulator builds to the host iOS runtime via `IPHONEOS_DEPLOYMENT_TARGET` and upload `.app.tar.gz` with the `X-Filename` header.
+- DO keep `grantPermissions: true` and `autoDismissAlerts: true` in `mote.json`, and remember ATT is not covered by `simctl privacy`.
+- DO load `MOTE_AUTH_TOKEN` / tunnel credentials from a secret manager or `~/.config/mote/auth-token` without echoing them; let `mote host add` store remote tokens in `~/.config/mote/hosts.json` (0600) and inspect with `mote host list` (`set`/`-` only).
+- DO record important runs (`--record` or `recordByDefault`) and share `/app/<host>/recordings/<id>`.
+- DO use `mote activity --actor human` when collaborating with a human in the viewer, and pause autonomous input while they interact.
+- DO keep the viewer working at both desktop (`1440px`) and mobile (`390px`) widths when contributing to `apps/web`.
+
+**Don't**
+
+- DON'T print, echo, log, commit, or paste `MOTE_AUTH_TOKEN`, Cloudflare/ngrok tunnel credentials, or test credentials; never use `set -x` while loading them; never put tokens in logged URLs (use `Authorization: Bearer` headers for API/artifact fetches).
+- DON'T hardcode personal domains, tunnel IDs, vault IDs, emails, or company names in source/defaults/examples - use placeholders (`sim.example.com`, `<token>`), env vars, or config files.
+- DON'T use a local simulator for automated QA/E2E/PR screenshot sweeps when a shared/remote Mote host is available - local simulators are for interactive dev and live Metro iteration.
+- DON'T rely on `idleTimeoutSec` reaping as your cleanup strategy or leave leases running.
+- DON'T reuse stale `@ref`s after a mutation or tap hardcoded pixel coordinates when a ref/selector exists.
+- DON'T use the legacy `exp+<scheme>://?__expo_url=...` deep link (the dev client ignores it) - use `exp+<scheme>://expo-development-client/?url=<encoded>`.
+- DON'T assume `grantPermissions` covers ATT, and don't dump `E2E_EMAIL` / `E2E_OTP` or other secrets into snapshots, logs, or screenshots.
+
+---
+
+## Environment Variables Reference
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `MOTE_URL` | `http://127.0.0.1:6080` | Single daemon base URL |
+| `MOTE_HOSTS` | - | Comma-separated host URLs (overrides `~/.config/mote/hosts.json`) |
+| `MOTE_AUTH_TOKEN` | `~/.config/mote/auth-token` | Bearer token for authenticating to mote hosts (`/api/*`, `/api/ws`, WS video/logs) |
+| `MOTE_VIEW_URL` | `https://mote.now/app` | Viewer base URL used for printed session/pairing links |
+| `MOTE_CONFIG_DIR` | `~/.config/mote` | Directory storing `auth-token`, `config.json`, and `hosts.json` |
+| `MOTE_PORT` / `MOTE_HOST` | `6080` / localhost | Daemon listen port / bind host |
+| `MOTE_CORS_ORIGIN` | `*` | CORS origin allowed by the daemon |
+| `MOTE_LOCAL_TRUST` | `1` | Requests from this machine addressed to `localhost` skip the bearer token; `0` always requires it |
+| `MOTE_TRUSTED_ORIGINS` | `https://mote.now` | Comma-separated viewer origins whose local requests also skip the token; `none` for only the daemon's own viewer |
+| `MOTE_WEB_DIST_DIR` | bundled build | Serve the viewer from this directory instead of the build bundled in the binary |
+| `MOTE_WARM_POOL_SIZE` | `1` | Pre-booted iOS clones kept ready (0 disables) |
+| `MOTE_WARM_POOL_DEVICES` | first iOS template | Comma-separated template names/IDs to pre-warm |
+| `MOTE_RECORD_BY_DEFAULT` | `false` | Record new sessions when lease omits `record` |
+| `MOTE_FORWARD_ENABLED` | `true` | Enable `mote forward` / `GET /api/sessions/:id/forward` (`forwardEnabled` in `PATCH /api/config`, `capabilities.forward`) |
+| `MOTE_RECORDING_RETENTION_DAYS` | `7` | Days to keep recordings (`0` = forever) |
+| `MOTE_RECORDINGS_DIR` | `~/.local/share/mote/recordings` | Recordings storage directory |
+| `MOTE_BUILD_CACHE_DIR` | `~/.cache/mote/builds` | Host app build cache directory |
+| `MOTE_DEFAULT_IDLE_TIMEOUT_SEC` | `1800` | Default idle timeout for new sessions |
+| `MOTE_MAX_SESSIONS` | `4` | Concurrent session limit (runtime-configurable 1-16 via `PATCH /api/config`) |
+
+---
+
+---
+
+## Common how-to workflows
+
+### Stay logged in across sessions (`--persist`)
+
+```bash
+# 1. Lease a named persisted iOS simulator or Android writable AVD clone, sign in once (or use Interact mode in browser for 2FA/SSO)
+mote lease --platform ios --name login-qa --persist --json
+# (or --platform android)
+mote open "$SESSION_ID" com.example.app
+mote stop "$SESSION_ID"                # shuts down and keeps the clone (protected from prune)
+
+# 2. Resume later - returns resumed: true with apps, logins, Keychain/Keystore, and permissions intact
+mote lease --platform ios --name login-qa --persist --json
+
+# 3. Permanently remove the persisted clone when done
+mote stop "$SESSION_ID" --forget
+```
+
+For Android (or app-data-only snapshots without Keychain/permissions), use `mote state save "$SESSION_ID" logged-in com.example.app` and `mote state restore "$NEW_SESSION_ID" logged-in com.example.app --launch`.
+
+### Drive a login flow
+
+```bash
+mote snapshot "$SESSION_ID"
+mote fill "$SESSION_ID" "id=email" "alice@example.com" --settle
+mote fill "$SESSION_ID" "id=password" "$APP_PASSWORD" --settle
+mote tap "$SESSION_ID" "label=Sign in" --settle
+mote wait "$SESSION_ID" text "Home" --timeout 10000
+```
+
+### Reclaim host disk
+
+```bash
+mote prune --dry-run    # preview stale temp files, expired recordings/artifacts, and orphaned clones
+mote prune              # never deletes persisted clones or golden templates
+```
+
+---
+
+## API quick reference (native v0.1)
+
+- **Host/config:** `GET /api/health`, `GET/PATCH /api/config`, `GET /api/devices`, `GET /api/templates`, `POST /api/templates/promote`, `POST /api/templates/reset`, `POST /api/warm-pool/recycle`, `POST /api/prune`, `POST /api/host/recover`, `POST /api/host/restart`, `WS /api/ws`, `WS /api/ws/rpc`
+- **Sessions:** `GET/POST /api/sessions` (`persist: true` keeps the cloned simulator/AVD across stop/lease by `name`), `GET/PATCH/DELETE /api/sessions/:id` (`PATCH` updates `{ name?, persist? }`; `DELETE ?forget=true` removes a persisted clone), `POST /api/sessions/:id/stop`, `GET /api/sessions/:id/activity?limit=&actor=`, `WS /api/sessions/:id/activity`, `POST /api/sessions/:id/ensure`
+- **Inspection:** `GET /api/sessions/:id/snapshot`, `GET|POST /api/sessions/:id/diff`, `POST /api/sessions/:id/wait`, `POST /api/sessions/:id/find`, `POST /api/sessions/:id/dismiss-alert`
+- **Input & launch:** `POST /api/sessions/:id/input`, `WS /api/sessions/:id/input`, `POST /api/sessions/:id/open`, `POST /api/sessions/:id/batch`, direct actions (`tap`, `fill`, `type`, `swipe`, `press`, `scroll`, `longpress`), `pinch`, `edge-swipe`
+- **Device & app inspection:** `device`, `appearance`, `location`, `rotate`, `shake`, `display-info`, `status-bar`, `clipboard`, `biometric`, `push`, `clear-data`, `apps`, `vitals` (`scope`, `cpuNote`, `cpuCores`), `container`, `container/file`, `prefs`, `state/{save,restore}`, `web/{eval,console,network}`, `GET .../forward` (WS reverse tunnel) (under `/api/sessions/:id/`)
+- **Capture & artifacts:** `POST /api/sessions/:id/screenshot`, `GET /api/sessions/:id/screenshots`, `GET /api/sessions/:id/thumbnail`, `GET /api/artifacts/:filename`, `POST /api/sessions/:id/install` (JSON URL or `application/octet-stream` upload with `X-Filename` / `?filename=`)
+- **Logs & video:** `GET /api/sessions/:id/logs`, `WS /api/sessions/:id/logs`, `WS /api/sessions/:id/video`, `GET /api/sessions/:id/stream` (MJPEG fallback)
+- **Recordings:** `GET /api/recordings`, `GET/DELETE /api/recordings/:id` (+ `/video`, `/thumbnail`, `/logs`, `/markers`, `/crashes`, `/upload`, `/share`)
+
+---
+
+## Troubleshooting
+
+- **`401 Unauthorized` on `/api/health`:** Include `Authorization: Bearer $(cat ~/.config/mote/auth-token)` or set `MOTE_AUTH_TOKEN` (and check `mote host list` shows `token: set` for remote hosts).
+- **`status: "degraded"` in `/api/health`:** One platform is unavailable - check `xcrun simctl list runtimes` (iOS) or `adb devices` / `emulator -list-avds` (Android).
+- **Port `6080` already in use:** Pass `--port 6081` to `mote host init`/`mote host start` and set `MOTE_URL=http://127.0.0.1:6081`.
+- **No iOS runtimes listed:** Open Xcode > Settings > Components (or run `xcodebuild -downloadPlatform iOS`) and verify `xcrun simctl list runtimes`.
+- **Tunnel URL unreachable:** Re-run `mote host start --tunnel cloudflared` (or `--tunnel ngrok`, `--tunnel tailscale`, `--tunnel tailscale-funnel`) and test `curl -fsS -H "Authorization: Bearer ..." "$TUNNEL_URL/api/health"`.
+- **`mote ensure` re-downloads the build:** Check `MOTE_BUILD_CACHE_DIR` (default `~/.cache/mote/builds/<sha256(url)>/`) is writable on the host; cached builds reuse the artifact in ~2s.
+- **Raw `.app` fails to install on a remote host:** The deployment target is newer than the host runtime - rebuild with `IPHONEOS_DEPLOYMENT_TARGET=<host-major.minor>`.
+- **An ATT or permission prompt blocks the run:** Check `autoDismissAlerts: true` in `mote.json`; remember `simctl privacy grant all` does not cover ATT.
+- **Stuck on an Expo Dev Client launcher:** You probably used `exp+<scheme>://?__expo_url=...` - use `exp+<scheme>://expo-development-client/?url=<encoded-tunnel>` instead.

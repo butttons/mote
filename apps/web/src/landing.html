@@ -1,0 +1,792 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>mote · Remote iOS &amp; Android simulators, straight from your Mac</title>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-gh" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.6 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H8"/></g></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-17.07 7.07 1.41-1.41m11.32-11.32 1.41-1.41"/></g></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M12 4A8 8 0 1 0 20 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/><circle cx="12" cy="12" r="2.75" fill="currentColor"/><circle class="speck" cx="18" cy="6" r="2" fill="#F05A28"/></symbol>
+  </svg>
+
+  <header class="header">
+    <div class="header-inner">
+      <a class="brand" href="#top" aria-label="mote home">
+        <svg class="logo" width="22" height="22" aria-hidden="true"><use href="#i-logo" /></svg>
+        <span class="wordmark">mote</span>
+        <span class="badge">{{APP_VERSION}}</span>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="#install">Get started</a>
+        <a href="#capabilities">Capabilities</a>
+        <a href="#replays">Replays</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="https://github.com/butttons/mote#readme" target="_blank" rel="noopener">Docs</a>
+      </nav>
+      <div class="actions">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode" title="Switch to light mode">
+          <svg class="ic-sun" width="15" height="15" aria-hidden="true"><use href="#i-sun" /></svg>
+          <svg class="ic-moon" width="15" height="15" aria-hidden="true"><use href="#i-moon" /></svg>
+        </button>
+        <a class="btn btn-secondary btn-sm" href="https://github.com/butttons/mote" target="_blank" rel="noopener">
+          <svg width="15" height="15" aria-hidden="true"><use href="#i-gh" /></svg><span>GitHub</span>
+        </a>
+        <a class="btn btn-primary btn-sm" href="/app">Open app</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="hero-grid" aria-hidden="true"></div>
+      <h1 class="headline">Give your coding agents <br /><span class="accent">iOS &amp; Android simulators.</span></h1>
+      <p class="sub">One Go binary. Native iOS &amp; Android control, live browser takeover, and shareable PR replays, on the Mac you already own.</p>
+      <div class="ctas">
+        <a class="btn btn-primary" href="#install">
+          <span>Get started</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+      </div>
+      <div class="cmd" data-copy="curl -fsSL https://mote.now/install.sh | sh">
+        <code><span class="prompt">$ </span>curl -fsSL https://mote.now/install.sh | sh</code>
+        <button class="copy" type="button" aria-label="Copy command">
+          <svg class="ic-copy" width="14" height="14" aria-hidden="true"><use href="#i-copy" /></svg>
+          <svg class="ic-check" width="14" height="14" aria-hidden="true"><use href="#i-check" /></svg>
+        </button>
+        <span class="toast" role="status" aria-live="polite"></span>
+      </div>
+    </section>
+
+    <!-- Single-device live app preview -->
+    <section class="showcase" aria-label="mote viewer preview">
+      <div class="window">
+        <div class="titlebar">
+          <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="url">
+            <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="#777B84" stroke-width="2"><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></g></svg>
+            <span>mote.now/app</span>
+          </div>
+          <div class="live"><span class="live-dot" aria-hidden="true"></span><span>Live · 1 device</span></div>
+        </div>
+        <div class="body">
+          <div class="stage">
+            <!-- Left vertical tool rail (shared SimulatorRail component) -->
+            <div class="sim-rail-slot" data-sim-rail-slot></div>
+
+            <!-- Single realistic device -->
+            <figure class="device">
+              <div class="bezel iphone">
+                <div class="screen">
+                  <div class="sb"><b>9:41</b><span class="batt"><i></i></span></div>
+                  <div class="island"></div>
+                  <div class="app">
+                    <p class="app-title">Checkout</p>
+                    <p class="section-label">Order</p>
+                    <div class="card order-card">
+                      <div class="row"><span class="item-name">Oat flat white</span><span class="item-price">$5.50</span></div>
+                      <div class="row"><span class="item-name">Almond croissant</span><span class="item-price">$4.50</span></div>
+                      <div class="card-divider"></div>
+                      <div class="row total"><span>Total</span><span>$10.00</span></div>
+                    </div>
+                    <div class="card pickup-card">
+                      <span class="card-label">Pickup</span>
+                      <span class="card-value">In 8 min · Blue Bottle</span>
+                    </div>
+                    <div class="card payment-card">
+                      <span class="card-label">Payment</span>
+                      <span class="card-value payment-value">Apple Pay</span>
+                    </div>
+                    <div class="pay" id="pay">Confirm · $10.00</div>
+                  </div>
+                  <div class="tap-highlight" aria-hidden="true"></div>
+                  <div class="tag ref-tag">@e4</div>
+                  <div class="tap-ring" aria-hidden="true"></div>
+                  <div class="tap-dot" aria-hidden="true"></div>
+                  <div class="tag tap-tag">agent · tap</div>
+                  <div class="home"></div>
+                </div>
+              </div>
+              <figcaption><span class="dot"></span>iPhone 17 Pro · iOS 26</figcaption>
+            </figure>
+
+            <!-- live H.264 status strip -->
+            <div class="live-strip">
+              <div class="live-meta">
+                <span>live · H.264 · WebCodecs</span>
+                <svg class="sparkline" width="52" height="14" viewBox="0 0 52 14" aria-hidden="true">
+                  <polyline points="0,9 5,8 10,10 15,6 20,8 25,7 30,11 35,5 40,7 45,6 52,8" fill="none" stroke="#30A46C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span class="live-latency" id="latency">42 ms</span>
+              </div>
+              <span class="live-mode">native · WebCodecs</span>
+            </div>
+          </div>
+
+          <aside class="rail" aria-label="Agent activity">
+            <div class="rail-head"><span>Agent activity</span><span class="chip">claude-code · mcp</span></div>
+            <ol class="log" id="log">
+              <li><i class="s">✓</i><div><code>session_wait <span class="str">"Confirm · $10.00"</span></code><small>Visible · @e4</small></div><time>31ms</time></li>
+              <li><i class="a">•</i><div><code>session_tap <span class="dim">@e4</span> <span class="str">"Confirm"</span></code><small>iPhone 17 Pro · (0.50, 0.83)</small></div><time>98ms</time></li>
+              <li><i class="s">✓</i><div><code>session_wait <span class="str">"Order placed"</span></code><small>Verified · Pickup in 8 min</small></div><time>24ms</time></li>
+              <li><i class="g">→</i><div><code>session_logs <span class="dim">ios</span></code><small>0 errors · 200 OK</small></div><time>now</time></li>
+              <li class="pending"><i class="g">…</i><div><code>session_screenshot <span class="dim">ios</span></code></div><time>17ms</time></li>
+            </ol>
+            <div class="rail-foot"><span class="dot"></span><span id="stats">42 ms · H.264 · tunnel via 5G</span></div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- Capabilities (varied editorial blocks matching Paper) -->
+    <section class="capabilities" id="capabilities" aria-labelledby="capabilities-heading">
+      <div class="cap-head">
+        <h2 id="capabilities-heading">One daemon on your Mac. Every device control your agent needs.</h2>
+        <p class="section-sub">The CLI, daemon, viewer and MCP server ship as one Go binary. Device control runs natively on the host, so there is no XCUITest, Appium or Maestro runner to keep alive.</p>
+      </div>
+
+      <!-- Row 1: Native control (open left copy + terminal card) -->
+      <div class="cap-feature">
+        <div class="cap-feature-copy">
+          <div class="icon-chip" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h3>Native control, not brittle scripts</h3>
+          <p class="cap-desc">Read the accessibility tree as <code>@e1…@eN</code> refs, act by ref or selector, and get a UI diff back with <code>--settle</code> instead of another snapshot. Send up to 100 actions in one <code>batch</code> request.</p>
+          <p class="cap-meta">iOS: AX + HID helpers · Android: uiautomator + adb</p>
+        </div>
+        <div class="cap-terminal">
+          <div class="cap-terminal-bar"><span>zsh · checkout-qa</span></div>
+          <pre class="cap-pre"><code><span class="t-muted">$ </span><span class="t-bright">mote snapshot s_7f2 --role button</span>
+<span class="t-link">@e4</span>  button  "Confirm · $10.00"   (118, 454)
+<span class="t-link">@e7</span>  button  "Change pickup"      (118, 296)
+
+<span class="t-muted">$ </span><span class="t-bright">mote tap s_7f2 @e4 --settle</span>
+<span class="t-ok">✓</span> tapped @e4 · settled
+<span class="t-ok">+</span> text "Order placed"   <span class="t-err">−</span> button "Confirm · $10.00"</code></pre>
+        </div>
+      </div>
+
+      <!-- Row 2: Streaming + Reverse tunnels -->
+      <div class="cap-row cap-row-wide-left">
+        <article class="cap-panel">
+          <div class="cap-panel-copy">
+            <div class="icon-chip" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <h3>Live browser streaming, one-click takeover</h3>
+            <p class="cap-desc">H.264 over WebCodecs with an MJPEG fallback. Switch Watch to Interact for 2FA or a visual check; every action lands in the timeline with who did it.</p>
+          </div>
+          <div class="cap-quality" aria-label="Stream quality presets">
+            <span>540p</span>
+            <span>720p</span>
+            <span class="is-active">1080p</span>
+            <span>Source</span>
+          </div>
+          <pre class="cap-timeline"><code><span class="t-link">[agent] </span> 15:04:02  tap @e2 "Sign in"
+<span class="t-warn">[system]</span> 15:04:03  dismissed "Allow While Using App"
+<span class="t-ok">[human] </span> 15:04:05  type "••••••" (2FA)
+<span class="t-link">[agent] </span> 15:04:09  wait text "Welcome back"</code></pre>
+        </article>
+
+        <article class="cap-panel">
+          <div class="cap-panel-copy">
+            <div class="icon-chip" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24"><path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <h3>Reverse tunnels with mote forward</h3>
+            <p class="cap-desc">Run Metro, APIs and workers on your laptop; the remote simulator reaches them over Mote’s authenticated WebSocket. ngrok, a VPN or a shared LAN are not needed.</p>
+          </div>
+          <pre class="cap-codebox"><code><span class="t-muted">$ </span><span class="t-bright">mote forward s_7f2 8081 5100 \</span>
+<span class="t-bright">    --print-expo-url exp+myapp</span>
+localhost:8081 → s_7f2  <span class="t-ok">ok</span>
+localhost:5100 → s_7f2  <span class="t-ok">ok</span></code></pre>
+        </article>
+      </div>
+
+      <!-- Row 3: Persist + Trimmed replays -->
+      <div class="cap-row cap-row-wide-right">
+        <article class="cap-panel">
+          <div class="cap-panel-copy">
+            <div class="icon-chip" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <h3>Logins survive with --persist</h3>
+            <p class="cap-desc">Stop keeps the cloned iOS simulator or writable Android AVD. The next lease with the same name resumes it with apps, logins, Keychain/Keystore and permissions intact.</p>
+          </div>
+          <pre class="cap-codebox"><code><span class="t-muted">$ </span><span class="t-bright">mote lease --platform android \</span>
+<span class="t-bright">    --persist --name qa-login</span>
+resumed: <span class="t-ok">true</span> · Pixel_8_API_36</code></pre>
+        </article>
+
+        <article class="cap-panel cap-panel-spread">
+          <div class="cap-panel-copy">
+            <div class="icon-chip" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <h3>Trimmed replays for every PR</h3>
+            <p class="cap-desc">Drop <code>mote mark</code> bookmarks during a run, find them with <code>mote inspect</code>, and share only the seconds that matter as a public <code>/r/&lt;id&gt;</code> link with markers, vitals and logs.</p>
+          </div>
+          <div class="cap-scrubber" aria-label="Replay trim preview">
+            <div class="cap-scrubber-track">
+              <div class="cap-trim-range"></div>
+              <span class="cap-marker is-agent" style="left:18%"></span>
+              <span class="cap-marker is-human" style="left:41%"></span>
+              <span class="cap-marker is-system" style="left:52%"></span>
+              <span class="cap-marker is-agent" style="left:77%"></span>
+            </div>
+            <div class="cap-scrubber-meta">
+              <span>0:00</span>
+              <code>mote share rec_91c --from 0:12 --to 0:24</code>
+              <span>0:40</span>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- Row 3b: Live Swift hot reload & delta sync (wide panel) -->
+      <article class="cap-panel cap-panel-wide">
+        <div class="cap-panel-copy">
+          <div class="icon-chip" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h3>Live Swift hot reload &amp; delta sync</h3>
+          <p class="cap-desc">Run <code>mote dev --hot</code> on any Xcode project for ~1s live SwiftUI updates, locally or over HTTPS to a remote Mac, with zero project edits and automatic fallback to delta rebuilds.</p>
+        </div>
+        <pre class="cap-codebox"><code><span class="t-muted">$ </span><span class="t-bright">mote dev --hot --host mac-mini</span>
+watching Swift files · delta cache warm
+<span class="t-ok">✓</span> ContentView.swift updated in 0.9s
+<span class="t-link">↻</span> Info.plist changed → delta sync 2.4s</code></pre>
+      </article>
+
+      <!-- Row 4: Device lab + MCP binary -->
+      <div class="cap-bottom">
+        <div class="cap-open-col">
+          <div class="cap-panel-copy">
+            <div class="icon-chip" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <h3>The device lab, from the CLI</h3>
+            <p class="cap-desc">Real simulator settings and diagnostics, scriptable per session.</p>
+          </div>
+          <div class="cap-ctrl-grid">
+            <ul>
+              <li>Dark mode &amp; increased contrast</li>
+              <li>Text size &amp; VoiceOver</li>
+              <li>Liquid Glass &amp; color filters <span class="cap-ctrl-tag">iOS 27</span></li>
+              <li>Dynamic Island screenshots</li>
+            </ul>
+            <ul>
+              <li>Push notifications &amp; file push</li>
+              <li>Live WebSocket logs</li>
+              <li>Vitals <span class="cap-ctrl-tag">mote vitals</span></li>
+              <li><code>mote diff --visual</code></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="cap-open-col cap-mcp-col">
+          <div class="cap-panel-copy">
+            <div class="icon-chip is-accent" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24"><path d="M9 3v4M15 3v4M7 7h10v5a5 5 0 0 1-10 0zM12 17v4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <h3>One binary, 42 MCP tools</h3>
+            <p class="cap-desc"><code>mote mcp</code> ships tools, guided prompts and live resources in the same Go binary as the CLI, daemon and viewer. Resources never expose auth tokens.</p>
+          </div>
+          <pre class="cap-codebox cap-codebox-surface"><code><span class="t-muted">prompts   </span>qa_app · inspect_screen · expo_…
+<span class="t-muted">resources </span>mote://hosts · devices · sessions</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Agent Replays -->
+    <section class="replays" id="replays" aria-labelledby="replays-heading">
+      <div class="replays-head">
+        <div class="replays-head-copy">
+          <h2 id="replays-heading">Real runs, zero install.</h2>
+          <p class="section-sub">Five unedited public replays recorded with mote v0.1.0 on an Apple M4 Mac mini. Scrub the timeline, inspect every tap and auto-dismissed alert, and read the exact prompt.</p>
+        </div>
+        <div class="replays-meta-pill">
+          <span class="replay-dot is-ios" aria-hidden="true"></span>
+          <span>5 public replays · v0.1.0</span>
+        </div>
+      </div>
+
+      <div class="replays-grid">
+        <div class="replays-row replays-row-3">
+          <a class="replay-card" href="/r/cloud.mote.now/fa764a26-990e-43a7-a49f-d3f156b9b323" target="_blank" rel="noopener">
+            <div class="replay-card-body">
+              <div class="replay-card-top">
+                <span class="replay-device"><span class="replay-dot is-ios" aria-hidden="true"></span>iPhone 17 Pro · iOS 26.4</span>
+                <span class="replay-duration">2m 11s</span>
+              </div>
+              <div class="replay-card-copy">
+                <h3>iOS Maps &amp; Contacts</h3>
+                <p>“Open Apple Maps, auto-dismiss location &amp; notification prompts, search Cupertino, pan map, then create Ada Lovelace in Contacts.”</p>
+              </div>
+            </div>
+            <div class="replay-card-foot">
+              <span class="replay-cta">Watch replay →</span>
+              <span class="replay-tag">iOS · unedited</span>
+            </div>
+          </a>
+
+          <a class="replay-card" href="/r/cloud.mote.now/29e05519-98e5-4be2-80e7-388672069153" target="_blank" rel="noopener">
+            <div class="replay-card-body">
+              <div class="replay-card-top">
+                <span class="replay-device"><span class="replay-dot is-ios" aria-hidden="true"></span>iPhone 17 Pro · iOS 26.4</span>
+                <span class="replay-duration">1m 10s</span>
+              </div>
+              <div class="replay-card-copy">
+                <h3>iOS Dark Mode &amp; Safari</h3>
+                <p>“Open mote.now in Safari, scroll in Light Mode, toggle Dark Mode, scroll and capture screenshots, then restore Light Mode.”</p>
+              </div>
+            </div>
+            <div class="replay-card-foot">
+              <span class="replay-cta">Watch replay →</span>
+              <span class="replay-tag">iOS · unedited</span>
+            </div>
+          </a>
+
+          <a class="replay-card" href="/r/cloud.mote.now/2e388e6e-4272-474e-b9d4-23e8047692a2" target="_blank" rel="noopener">
+            <div class="replay-card-body">
+              <div class="replay-card-top">
+                <span class="replay-device"><span class="replay-dot is-ios" aria-hidden="true"></span>iPhone 17 Pro · iOS 26.4</span>
+                <span class="replay-duration">35s</span>
+              </div>
+              <div class="replay-card-copy">
+                <h3>iOS Landscape &amp; Controls</h3>
+                <p>“Open Settings → General → About, rotate portrait → landscape → portrait, capture both, and test clipboard set/read.”</p>
+              </div>
+            </div>
+            <div class="replay-card-foot">
+              <span class="replay-cta">Watch replay →</span>
+              <span class="replay-tag">iOS · unedited</span>
+            </div>
+          </a>
+        </div>
+
+        <div class="replays-row replays-row-2">
+          <a class="replay-card" href="/r/cloud.mote.now/a6a702b6-9237-45b3-93e2-ed4fad4cf754" target="_blank" rel="noopener">
+            <div class="replay-card-body">
+              <div class="replay-card-top">
+                <span class="replay-device"><span class="replay-dot is-android" aria-hidden="true"></span>Pixel 8 · Android API 36</span>
+                <span class="replay-duration">36s</span>
+              </div>
+              <div class="replay-card-copy">
+                <h3>Android Contacts &amp; Settings</h3>
+                <p>“Open Google Contacts, fill Ada Lovelace at Analytical Engine, verify all 3 fields, then navigate Settings → Network &amp; internet.”</p>
+              </div>
+            </div>
+            <div class="replay-card-foot">
+              <span class="replay-cta">Watch replay →</span>
+              <span class="replay-tag">Android · unedited</span>
+            </div>
+          </a>
+
+          <a class="replay-card" href="/r/cloud.mote.now/c7b0433b-cffb-496c-83b8-39fe2730fb6d" target="_blank" rel="noopener">
+            <div class="replay-card-body">
+              <div class="replay-card-top">
+                <span class="replay-device"><span class="replay-dot is-android" aria-hidden="true"></span>Pixel 8 · Android API 36</span>
+                <span class="replay-duration">27.5s</span>
+              </div>
+              <div class="replay-card-copy">
+                <h3>Android Dark Mode &amp; Clock</h3>
+                <p>“Capture Settings in Light &amp; Dark Mode, cycle through all 4 Clock tabs in Dark Mode, then restore Light Mode.”</p>
+              </div>
+            </div>
+            <div class="replay-card-foot">
+              <span class="replay-cta">Watch replay →</span>
+              <span class="replay-tag">Android · unedited</span>
+            </div>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Benchmarks -->
+    <section class="benchmarks" id="benchmarks" aria-labelledby="benchmarks-heading">
+      <div class="bench-head">
+        <div class="bench-head-copy">
+          <h2 id="benchmarks-heading">Benchmarks.</h2>
+          <p class="section-sub">Three everyday flows on stock apps, run on an Apple M4 Mac mini (iOS 26.4 and Android API 36). Every tool starts from the same Home Screen. Pick a flow to watch all four tools side by side.</p>
+        </div>
+        <div class="bench-tabs" role="tablist" aria-label="Benchmark platform">
+          <button class="bench-tab is-active" id="bench-tab-ios" type="button" role="tab" aria-selected="true" aria-controls="bench-panel-ios" data-bench-tab="ios">
+            <span class="label-desktop">iOS · iPhone 17 Pro</span>
+            <span class="label-mobile">iOS</span>
+          </button>
+          <button class="bench-tab" id="bench-tab-android" type="button" role="tab" aria-selected="false" aria-controls="bench-panel-android" data-bench-tab="android">
+            <span class="label-desktop">Android · Pixel 8 API 36</span>
+            <span class="label-mobile">Android</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="bench-player">
+        <div class="bench-flows" role="group" aria-label="Benchmark flow">
+          <button class="bench-flow is-active" type="button" data-bench-flow="simple" aria-pressed="true">
+            <span class="bench-flow-top"><span class="bench-flow-name">Simple</span><span class="bench-flow-time" data-ios="4.79s" data-android="4.66s">4.79s</span></span>
+            <span class="bench-flow-desc">Open Settings, navigate two levels, scroll, screenshot, return Home.</span>
+          </button>
+          <button class="bench-flow" type="button" data-bench-flow="complex" aria-pressed="false">
+            <span class="bench-flow-top"><span class="bench-flow-name">Complex</span><span class="bench-flow-time" data-ios="5.54s" data-android="8.70s">5.54s</span></span>
+            <span class="bench-flow-desc">Open Contacts, fill and verify 3 text fields, scroll, screenshot, return Home.</span>
+          </button>
+          <button class="bench-flow" type="button" data-bench-flow="cross" aria-pressed="false">
+            <span class="bench-flow-top"><span class="bench-flow-name">Cross-App</span><span class="bench-flow-time" data-ios="17.12s" data-android="13.94s">17.12s</span></span>
+            <span class="bench-flow-desc">Switch across 3 stock apps in one run (including live OS permission popups on iOS).</span>
+          </button>
+        </div>
+        <figure class="bench-video-wrap">
+          <video class="bench-video" data-bench-video controls playsinline muted preload="none" width="1280" height="720" poster="/bench/bench-1-ios-simple-settings.webp" aria-label="Recorded mote run: iOS Simple flow">
+            <source data-bench-src="mp4" src="/bench/bench-1-ios-simple-settings.mp4" type="video/mp4" />
+          </video>
+          <figcaption class="bench-caption" data-bench-caption>iOS · Simple · mote 4.79s</figcaption>
+        </figure>
+      </div>
+
+      <div class="bench-panel" id="bench-panel-ios" role="tabpanel" aria-labelledby="bench-tab-ios" data-bench-panel="ios">
+        <div class="bench-table-wrap">
+          <table class="bench-table">
+            <thead>
+              <tr>
+                <th scope="col">Tool</th>
+                <th scope="col" class="num">Simple</th>
+                <th scope="col" class="num">Complex</th>
+                <th scope="col" class="num">Cross-App</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="is-mote">
+                <th scope="row"><span class="bench-dot" aria-hidden="true"></span>mote <span class="bench-ver">0.1.0</span></th>
+                <td class="num">4.79s</td><td class="num">5.54s</td><td class="num">17.12s</td>
+              </tr>
+              <tr>
+                <th scope="row">mobile-mcp <span class="bench-ver">1.0.23</span></th>
+                <td class="num">5.62s</td><td class="num">9.68s</td><td class="num muted" title="Maps search blocked">Failed</td>
+              </tr>
+              <tr>
+                <th scope="row">agent-device <span class="bench-ver">0.22.10</span></th>
+                <td class="num">10.42s</td><td class="num">13.22s</td><td class="num">40.25s</td>
+              </tr>
+              <tr>
+                <th scope="row">Maestro <span class="bench-ver">2.14.0</span></th>
+                <td class="num">18.09s</td><td class="num">24.43s</td><td class="num muted" title="Search Maps not found">Failed</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="bench-mobile-extra">mote passed 3 of 3 iOS flows. mobile-mcp and Maestro did not finish Cross-App.</p>
+      </div>
+
+      <div class="bench-panel" id="bench-panel-android" role="tabpanel" aria-labelledby="bench-tab-android" data-bench-panel="android" hidden>
+        <div class="bench-table-wrap">
+          <table class="bench-table">
+            <thead>
+              <tr>
+                <th scope="col">Tool</th>
+                <th scope="col" class="num">Simple</th>
+                <th scope="col" class="num">Complex</th>
+                <th scope="col" class="num">Cross-App</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="is-mote">
+                <th scope="row"><span class="bench-dot" aria-hidden="true"></span>mote <span class="bench-ver">0.1.0</span></th>
+                <td class="num">4.66s</td><td class="num">8.70s</td><td class="num">13.94s</td>
+              </tr>
+              <tr>
+                <th scope="row">mobile-mcp <span class="bench-ver">1.0.23</span></th>
+                <td class="num">5.77s</td><td class="num">9.86s</td><td class="num muted" title="Create contact not found">Failed</td>
+              </tr>
+              <tr>
+                <th scope="row">agent-device <span class="bench-ver">0.22.10</span></th>
+                <td class="num">6.70s</td><td class="num">12.46s</td><td class="num">16.35s</td>
+              </tr>
+              <tr>
+                <th scope="row">Maestro <span class="bench-ver">2.14.0</span></th>
+                <td class="num">13.28s</td><td class="num">32.83s</td><td class="num">60.97s</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="bench-mobile-extra">mote passed 3 of 3 Android flows. mobile-mcp did not finish Cross-App.</p>
+      </div>
+
+      <div class="bench-foot">
+        <p class="bench-note">
+          Every tool started pre-warmed from the same stock Home Screen, with checks at the start, middle and end of each run. Failed means the tool could not finish the flow.
+          <a class="inline-link" href="https://github.com/butttons/mote/blob/main/docs/benchmarks.md" target="_blank" rel="noopener">Full method and results on GitHub →</a>
+        </p>
+      </div>
+    </section>
+
+    <!-- Access anywhere -->
+    <section class="access" id="access" aria-labelledby="access-heading">
+      <div class="section-head-left">
+        <h2 id="access-heading">Reach your Mac from anywhere.</h2>
+        <p class="section-sub">One port serves the API, the WebSocket and the viewer. Pick how far it travels.</p>
+      </div>
+      <div class="access-grid">
+        <article class="access-col">
+          <div class="icon-chip" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24"><path d="M4 5h16v11H4zM2 19h20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h3>Localhost</h3>
+          <code class="access-cmd">mote host start</code>
+          <p>Open mote.now/app/localhost and it connects with no token. Agents on the same Mac use the CLI or MCP directly.</p>
+        </article>
+        <article class="access-col">
+          <div class="icon-chip" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h3>Tailscale Serve</h3>
+          <code class="access-cmd">mote host start --tunnel tailscale</code>
+          <p>Private HTTPS on your tailnet. Pair once and watch sessions from mote.now on your phone.</p>
+        </article>
+        <article class="access-col">
+          <div class="icon-chip" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h3>Cloudflare Tunnel or ngrok</h3>
+          <code class="access-cmd">mote host start --tunnel</code>
+          <p>A public URL behind a bearer token for remote agents, CI and teammates. The pairing link keeps the token in the URL fragment.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Local simulators: attach vs lease -->
+    <section class="ways" id="local-devices" aria-labelledby="ways-heading">
+      <div class="section-head-left">
+        <h2 id="ways-heading">Bring your simulator, or start a clean one.</h2>
+      </div>
+      <div class="ways-grid">
+        <article class="way-card">
+          <div class="icon-chip" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h3><code>mote attach</code></h3>
+          <p class="way-desc">Drive the Simulator or Emulator you already booted with Metro. No cloning, booting or deleting; detach leaves it running.</p>
+          <pre class="way-pre"><code><span class="t-muted">$ </span>mote attach --platform ios
+<span class="t-muted">$ </span>mote detach</code></pre>
+          <p class="way-foot">Best for local dev and live Metro.</p>
+        </article>
+
+        <article class="way-card way-card-lease">
+          <div class="icon-chip is-accent" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24"><path d="M12 2 2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h3><code>mote lease</code></h3>
+          <p class="way-desc">An isolated clone per run for parallel PRs, QA and CI. Warm-pool handoff when one is ready; recording finalizes on stop.</p>
+          <pre class="way-pre"><code><span class="t-muted">$ </span>mote lease --platform ios --name pr-482 --record
+<span class="t-muted">$ </span>mote stop s_7f2</code></pre>
+          <p class="way-foot">Best for agents, CI and shared Mac hosts.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Installation Journey (single source of truth) -->
+    <section class="install" id="install" aria-labelledby="install-heading">
+      <div class="section-head">
+        <h2 id="install-heading">Up and running in one prompt.</h2>
+        <p class="section-sub">Let your coding agent do the setup, or run three commands yourself.</p>
+      </div>
+
+      <div class="install-tabs" role="tablist" aria-label="Setup method">
+        <button
+          class="install-tab is-active"
+          id="tab-agent"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-agent"
+          data-tab="agent"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>For coding agents</span>
+        </button>
+        <button
+          class="install-tab"
+          id="tab-manual"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-manual"
+          data-tab="manual"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 6-6-6-6M12 19h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Manual setup</span>
+        </button>
+      </div>
+
+      <!-- Tab 1: For coding agents -->
+      <div class="install-panel" id="panel-agent" role="tabpanel" aria-labelledby="tab-agent" data-panel="agent">
+        <div
+          class="prompt-card"
+          data-copy="Fetch https://mote.now/llms.txt and set up mote on this Mac: install via curl -fsSL https://mote.now/install.sh | sh (or NONINTERACTIVE=1 brew install butttons/tap/mote), run mote doctor --json, install any missing prerequisites, start the host with mote host start (add --tunnel only if other devices need access), open https://mote.now/app/localhost/sessions, verify GET /api/health, and connect mote mcp."
+        >
+          <div class="prompt-head">
+            <div class="prompt-title">
+              <div class="prompt-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+              <span>prompt · paste into your agent</span>
+            </div>
+            <button class="btn btn-primary btn-sm copy copy-prompt" type="button" aria-label="Copy agent prompt">
+              <svg class="ic-copy" width="14" height="14" aria-hidden="true"><use href="#i-copy" /></svg>
+              <svg class="ic-check" width="14" height="14" aria-hidden="true"><use href="#i-check" /></svg>
+              <span class="copy-label">Copy prompt</span>
+            </button>
+          </div>
+          <div class="prompt-body">
+            <span class="prompt-chevron" aria-hidden="true">›</span>
+            <p class="prompt-text">
+              Fetch <a class="prompt-link" href="/llms.txt">https://mote.now/llms.txt</a> and set up <code>mote</code> on this Mac: install via <code>curl -fsSL https://mote.now/install.sh | sh</code> (or <code>NONINTERACTIVE=1 brew install butttons/tap/mote</code>), run <code>mote doctor --json</code>, install any missing prerequisites, start the host with <code>mote host start</code> (add <code>--tunnel</code> only if other devices need access), open <code>mote.now/app/localhost/sessions</code>, verify <code>GET /api/health</code>, and connect <code>mote mcp</code>.
+            </p>
+          </div>
+        </div>
+
+        <div class="agents-row">
+          <span class="agents-label">Works with</span>
+          <div class="agents-list">
+            <span class="agent-badge">
+              <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+              Claude
+            </span>
+            <span class="agent-badge">
+              <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7zM12 12l9-5M12 12v10M12 12 3 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+              Cursor
+            </span>
+            <span class="agent-badge">
+              <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5zM9 10l2.5 2L9 14M13 14h2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Codex
+            </span>
+            <span class="agent-badge">
+              <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 8 16 12 22 12C16 12 12 16 12 22C12 16 8 12 2 12C8 12 12 8 12 2Z" fill="currentColor"/></svg>
+              Gemini
+            </span>
+            <span class="agent-badge">
+              <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="8.5" y="8.5" width="7" height="7" fill="currentColor"/></svg>
+              OpenCode
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Manual setup -->
+      <div class="install-panel" id="panel-manual" role="tabpanel" aria-labelledby="tab-manual" data-panel="manual" hidden>
+        <div class="manual-steps">
+          <article class="step">
+            <div class="step-top">
+              <p class="num">01</p>
+              <span class="step-icon" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m6 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+            </div>
+            <h3>Check prerequisites</h3>
+            <p class="desc">Verify <code>simctl</code>, <code>adb</code>, tunnel, and <code>ffmpeg</code> on your Mac.</p>
+            <div class="mini" data-copy="mote doctor">
+              <code><span class="prompt">$ </span>mote doctor</code>
+              <button class="copy" type="button" aria-label="Copy doctor command"><svg class="ic-copy" width="13" height="13" aria-hidden="true"><use href="#i-copy" /></svg><svg class="ic-check" width="13" height="13" aria-hidden="true"><use href="#i-check" /></svg></button>
+            </div>
+          </article>
+
+          <div class="step-arrow" aria-hidden="true">
+            <svg width="24" height="14" viewBox="0 0 28 14"><path d="M1 7h24M20 2l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+
+          <article class="step">
+            <div class="step-top">
+              <p class="num">02</p>
+              <span class="step-icon" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24"><path d="M4 3h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM4 13h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+            </div>
+            <h3>Start the host</h3>
+            <p class="desc">Boots headless simulators on your Mac. Open <a class="inline-link" href="/app/localhost/sessions">mote.now/app/localhost/sessions</a> and it connects on its own. <code>MOTE_LOCAL_TRUST=1</code> allows localhost requests from <code>MOTE_TRUSTED_ORIGINS</code> without a token (set <code>MOTE_LOCAL_TRUST=0</code> or open <code>http://localhost:6080</code> directly to lock it down). Add <code>--tunnel</code> for remote agents and phones, then pair once with the QR code.</p>
+            <div class="mini" data-copy="mote host start">
+              <code><span class="prompt">$ </span>mote host start</code>
+              <button class="copy" type="button" aria-label="Copy host start command"><svg class="ic-copy" width="13" height="13" aria-hidden="true"><use href="#i-copy" /></svg><svg class="ic-check" width="13" height="13" aria-hidden="true"><use href="#i-check" /></svg></button>
+            </div>
+          </article>
+
+          <div class="step-arrow" aria-hidden="true">
+            <svg width="24" height="14" viewBox="0 0 28 14"><path d="M1 7h24M20 2l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+
+          <article class="step">
+            <div class="step-top">
+              <p class="num">03</p>
+              <span class="step-icon" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24"><path d="M9 3v4M15 3v4M7 7h10v5a5 5 0 0 1-10 0zM12 17v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+            </div>
+            <h3>Connect MCP</h3>
+            <p class="desc">Register the stdio MCP server so any coding agent can start, inspect, and drive devices.</p>
+            <div class="mini" data-copy="mote mcp">
+              <code><span class="prompt">$ </span>mote mcp</code>
+              <button class="copy" type="button" aria-label="Copy mcp command"><svg class="ic-copy" width="13" height="13" aria-hidden="true"><use href="#i-copy" /></svg><svg class="ic-check" width="13" height="13" aria-hidden="true"><use href="#i-check" /></svg></button>
+            </div>
+          </article>
+        </div>
+
+        <div class="manual-foot">
+          <div class="mini" data-copy="curl -fsSL https://mote.now/install.sh | sh">
+            <code><span class="prompt">$ </span>curl -fsSL https://mote.now/install.sh | sh</code>
+            <button class="copy" type="button" aria-label="Copy install script command"><svg class="ic-copy" width="13" height="13" aria-hidden="true"><use href="#i-copy" /></svg><svg class="ic-check" width="13" height="13" aria-hidden="true"><use href="#i-check" /></svg></button>
+          </div>
+          <div class="mini" data-copy="brew install butttons/tap/mote">
+            <code><span class="prompt">$ </span>brew install butttons/tap/mote</code>
+            <button class="copy" type="button" aria-label="Copy Homebrew install command"><svg class="ic-copy" width="13" height="13" aria-hidden="true"><use href="#i-copy" /></svg><svg class="ic-check" width="13" height="13" aria-hidden="true"><use href="#i-check" /></svg></button>
+          </div>
+          <a class="verify-pill" href="/llms.txt">
+            <span>Full agent playbook</span>
+            <code>mote.now/llms.txt</code>
+          </a>
+        </div>
+        <p class="install-telemetry" style="margin: 8px 0 0; text-align: center; font-size: 12px; color: var(--text-3);">Anonymous, opt-out CLI telemetry · open-source collector</p>
+      </div>
+    </section>
+
+    <!-- Closing CTA -->
+    <section class="closing">
+      <div class="app-icon-box" aria-hidden="true">
+        <svg width="42" height="42" viewBox="0 0 24 24"><path d="M12 4A8 8 0 1 0 20 12" fill="none" stroke="#EDEEF0" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="2.75" fill="#EDEEF0"/><circle cx="18" cy="6" r="2" fill="#F05A28"/></svg>
+      </div>
+      <h2>Your Mac is already a device lab.</h2>
+      <div class="closing-actions">
+        <a class="btn btn-primary" href="/app">Open app</a>
+        <div class="cmd cmd-flat" data-copy="curl -fsSL https://mote.now/install.sh | sh">
+          <code><span class="prompt">$ </span>curl -fsSL https://mote.now/install.sh | sh</code>
+          <button class="copy" type="button" aria-label="Copy command"><svg class="ic-copy" width="14" height="14" aria-hidden="true"><use href="#i-copy" /></svg><svg class="ic-check" width="14" height="14" aria-hidden="true"><use href="#i-check" /></svg></button>
+          <span class="toast" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="foot-brand">
+        <svg class="logo" width="20" height="20" aria-hidden="true"><use href="#i-logo" /></svg>
+        <span>mote · MIT licensed</span>
+        <span aria-hidden="true">·</span>
+        <span class="mono">{{APP_VERSION}}</span>
+      </div>
+      <nav class="foot-nav" aria-label="Footer">
+        <a href="https://github.com/butttons/mote#readme" target="_blank" rel="noopener">Docs</a>
+        <a href="/llms.txt">llms.txt</a>
+        <a href="https://github.com/butttons/mote/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/butttons/mote" target="_blank" rel="noopener">GitHub</a>
+        <a href="/terms">Terms</a>
+        <a href="/privacy">Privacy</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
