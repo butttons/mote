@@ -144,7 +144,7 @@ layer(Env(memorySimApi(seed)), { buildPerTest: true })("Dashboard", (it) => {
       yield* play.expect(
         Locator.inside(Locator.className("page-header-bar"), HtmlLocator.role("button", { name: "New Session" }))
       ).toExist()
-      yield* play.expect(Locator.text("v0.1.0 · GitHub")).toExist()
+      yield* play.expect(Locator.text("v0.1.1 · GitHub")).toExist()
     }))
 })
 

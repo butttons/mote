@@ -1184,21 +1184,55 @@ func (d *DeviceDriver) cloneAndroidAVD(templateAvd, cloneAvd string) *DeviceErro
 	return nil
 }
 
-func (d *DeviceDriver) deleteAndroidAVD(cloneAvd string) {
+var androidDeleteAvdMaxAttempts = 20
+var androidDeleteAvdRetryDelay = 250 * time.Millisecond
+var androidExitWaitTimeout = 10 * time.Second
+
+func (d *DeviceDriver) deleteAndroidAVD(cloneAvd string) error {
 	if !strings.HasPrefix(cloneAvd, "mote-persist-") {
-		return
+		return nil
 	}
 	avdDir := getAndroidAvdDir()
 	avdPath := filepath.Join(avdDir, cloneAvd+".avd")
 	iniPath := filepath.Join(avdDir, cloneAvd+".ini")
 	_ = os.Remove(iniPath)
-	for attempt := 0; attempt < 10; attempt++ {
-		if err := os.RemoveAll(avdPath); err == nil {
-			if _, statErr := os.Stat(avdPath); os.IsNotExist(statErr) {
-				return
-			}
+	var lastErr error
+	for attempt := 0; attempt < androidDeleteAvdMaxAttempts; attempt++ {
+		if err := os.RemoveAll(avdPath); err != nil {
+			lastErr = err
+		} else if _, statErr := os.Stat(avdPath); os.IsNotExist(statErr) {
+			_ = os.Remove(iniPath)
+			return nil
+		} else if statErr != nil {
+			lastErr = statErr
+		} else {
+			lastErr = fmt.Errorf("directory %s still exists after RemoveAll", avdPath)
 		}
-		time.Sleep(300 * time.Millisecond)
+		if attempt+1 < androidDeleteAvdMaxAttempts {
+			time.Sleep(androidDeleteAvdRetryDelay)
+		}
+	}
+	if lastErr != nil {
+		fmt.Fprintf(os.Stderr, "[mote] warning: failed to delete Android AVD %s: %v\n", cloneAvd, lastErr)
+	}
+	return lastErr
+}
+
+func (d *DeviceDriver) waitForAndroidPIDExit(pid int, timeout time.Duration) {
+	if d == nil || d.runner == nil || pid <= 0 || timeout <= 0 {
+		return
+	}
+	deadline := time.Now().Add(timeout)
+	pidStr := strconv.Itoa(pid)
+	for {
+		res, err := d.runner.Run("ps", []string{"-p", pidStr, "-o", "pid="}, CommandOptions{TimeoutMs: 2000, AllowFailure: true})
+		if err != nil || res.ExitCode != 0 || strings.TrimSpace(res.StdoutText) == "" {
+			return
+		}
+		if time.Now().After(deadline) {
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
 	}
 }
 
@@ -1243,8 +1277,13 @@ func (d *DeviceDriver) bootAndroidAVD(avdName string, persist bool) (string, *De
 	d.mu.Unlock()
 	timeoutMs, pollMs, _ := d.androidReadyTiming()
 	if bootErr := d.waitForAndroidBoot(serial, timeoutMs, pollMs); bootErr != nil {
-		if tracked := d.androidPids[serial]; tracked > 0 {
+		d.mu.Lock()
+		tracked := d.androidPids[serial]
+		delete(d.androidPids, serial)
+		d.mu.Unlock()
+		if tracked > 0 {
 			d.runner.Kill(tracked, "SIGTERM")
+			d.waitForAndroidPIDExit(tracked, androidExitWaitTimeout)
 		}
 		d.releaseAndroidPort(serial)
 		return "", bootErr
@@ -1275,6 +1314,9 @@ func (d *DeviceDriver) createAndroidDevice(params CreateDeviceParams) (DeviceIns
 	}
 	serial, bootErr := d.bootAndroidAVD(targetAvd, params.Persist)
 	if bootErr != nil {
+		if params.Persist && cloneAvd != "" {
+			_ = d.deleteAndroidAVD(cloneAvd)
+		}
 		return DeviceInstanceInfo{}, bootErr
 	}
 	return DeviceInstanceInfo{DeviceID: serial, DeviceName: avdName, Serial: serial, CloneName: cloneAvd}, nil
@@ -1366,7 +1408,12 @@ func (d *DeviceDriver) destroyAndroidDevice(params DestroyDeviceParams) *DeviceE
 	if serial == "" {
 		serial = params.DeviceID
 	}
+	pid := 0
 	if serial != "" {
+		d.mu.Lock()
+		pid = d.androidPids[serial]
+		delete(d.androidPids, serial)
+		d.mu.Unlock()
 		adbBin, findErr := d.findAndroidBinary("adb")
 		if findErr == nil {
 			if params.KeepDevice {
@@ -1376,10 +1423,6 @@ func (d *DeviceDriver) destroyAndroidDevice(params DestroyDeviceParams) *DeviceE
 			}
 			_, killErr := d.run(adbBin, []string{"-s", serial, "emu", "kill"}, 20000, false)
 			if killErr != nil {
-				pid := 0
-				d.mu.Lock()
-				pid = d.androidPids[serial]
-				d.mu.Unlock()
 				killedByPID := false
 				if pid > 0 {
 					killedByPID = d.runner.Kill(pid, "SIGTERM")
@@ -1393,19 +1436,17 @@ func (d *DeviceDriver) destroyAndroidDevice(params DestroyDeviceParams) *DeviceE
 					)
 				}
 			}
-		} else {
-			d.mu.Lock()
-			pid := d.androidPids[serial]
-			d.mu.Unlock()
-			if pid > 0 {
-				d.runner.Kill(pid, "SIGTERM")
-			}
+		} else if pid > 0 {
+			d.runner.Kill(pid, "SIGTERM")
 		}
 		d.releaseAndroidPort(serial)
 		d.clearInstallCacheForDevice(serial)
 	}
 	if !params.KeepDevice && strings.HasPrefix(params.CloneName, "mote-persist-") {
-		d.deleteAndroidAVD(params.CloneName)
+		// Wait for QEMU/emulator to finish exiting before removing the AVD dir
+		// so it doesn't leave behind locked files or recreate an empty stub dir.
+		d.waitForAndroidPIDExit(pid, androidExitWaitTimeout)
+		_ = d.deleteAndroidAVD(params.CloneName)
 	}
 	return nil
 }

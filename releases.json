@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.1.1",
+    "date": "2026-12-24",
+    "capabilities": ["snapshot", "videoWs", "wsInput", "recordings", "logs", "install", "deviceOverrides", "forward"],
+    "highlights": [
+      "Fix Android `mote-persist-*` AVD clone leaks when boot fails after cloning or when `adb emu kill` / `SIGTERM` races with directory deletion.",
+      "Track Android `cloneName` during async session teardown and forget so orphan cleanup never races with an exiting emulator.",
+      "Log warnings with retries if deleting a `mote-persist-*` AVD fails instead of failing silently.",
+      "Extend `mote prune` to safely detect and reclaim unreferenced, non-running `mote-persist-*.avd`/`.ini` clones and empty stub directories (never touching base AVDs, active/tearing-down sessions, persisted references, or live QEMU processes; fails safe if `ps` fails).",
+      "Report and clean stale `persisted-sessions.json` entries whose underlying simulator UDID or Android AVD no longer exists."
+    ]
+  },
+  {
     "version": "0.1.0",
     "date": "2026-12-23",
     "capabilities": ["snapshot", "videoWs", "wsInput", "recordings", "logs", "install", "deviceOverrides", "forward"],

@@ -124,7 +124,7 @@ describe("@mote/cloud", () => {
     expect(await response.json()).toEqual({
       ok: true,
       service: "mote-cloud",
-      version: "0.1.0",
+      version: "0.1.1",
     });
   });
 

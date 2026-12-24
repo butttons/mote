@@ -1698,6 +1698,9 @@ func (s *SessionManager) StopSession(id string, options ...StopSessionOptions) (
 	if state.deviceID != "" {
 		s.tearingDown[state.deviceID] = true
 	}
+	if state.cloneName != "" {
+		s.tearingDown[state.cloneName] = true
+	}
 	s.appendEntriesLocked(id, stoppedEntry)
 	public := s.toPublicSessionLocked(rec)
 	s.mu.Unlock()
@@ -1724,6 +1727,9 @@ func (s *SessionManager) StopSession(id string, options ...StopSessionOptions) (
 		}
 		if st.deviceID != "" {
 			delete(s.tearingDown, st.deviceID)
+		}
+		if st.cloneName != "" {
+			delete(s.tearingDown, st.cloneName)
 		}
 		s.mu.Unlock()
 		if destroyErr != nil {
@@ -1848,8 +1854,19 @@ func (s *SessionManager) ForgetSession(id string, options ...StopSessionOptions)
 	}
 	if removed, ok := s.removePersistedSession(st.platform, st.name); ok {
 		if removed.Platform == "android" && removed.CloneName != "" {
+			s.mu.Lock()
+			if s.tearingDown == nil {
+				s.tearingDown = map[string]bool{}
+			}
+			s.tearingDown[removed.CloneName] = true
+			s.mu.Unlock()
 			go func(cloneName string) {
-				s.driver.deleteAndroidAVD(cloneName)
+				defer func() {
+					s.mu.Lock()
+					delete(s.tearingDown, cloneName)
+					s.mu.Unlock()
+				}()
+				_ = s.driver.deleteAndroidAVD(cloneName)
 			}(removed.CloneName)
 		} else if removed.UDID != "" {
 			go func() {

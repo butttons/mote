@@ -610,7 +610,7 @@ func connectMCPPipeClient(t *testing.T, noWS bool, env map[string]string) *mcpPi
 		t.Fatalf("protocolVersion = %v", result["protocolVersion"])
 	}
 	serverInfo, _ := asObject(result["serverInfo"])
-	if serverInfo["name"] != "mote" || serverInfo["version"] != "0.1.0" {
+	if serverInfo["name"] != "mote" || serverInfo["version"] != mcpServerVersion {
 		t.Fatalf("serverInfo = %#v", serverInfo)
 	}
 	capabilities, _ := asObject(result["capabilities"])

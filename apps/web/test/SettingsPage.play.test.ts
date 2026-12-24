@@ -45,7 +45,7 @@ describe("SettingsPage", () => {
 
       yield* play.click(HtmlLocator.role("button", { name: "1h" }))
       yield* play.expect(HtmlLocator.role("button", { name: "1h" })).toExist()
-      yield* play.expect(Locator.text("v0.1.0")).toExist()
+      yield* play.expect(Locator.text("v0.1.1")).toExist()
       yield* play.expect(Locator.text("Video stream")).toExist()
       yield* play.expect(Locator.text("Session rename")).toExist()
       yield* play.expect(Locator.text("WS RPC")).toExist()
@@ -171,7 +171,7 @@ describe("SettingsPage", () => {
   it.effect("shows the trimmed entry footer with version and GitHub", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(SettingsPage, {})
-      yield* play.expect(Locator.text("v0.1.0 · GitHub")).toExist()
+      yield* play.expect(Locator.text("v0.1.1 · GitHub")).toExist()
       yield* play.expect(HtmlLocator.role("link", { name: "GitHub" }))
         .toHaveAttribute("href", "https://github.com/butttons/mote")
     }).pipe(Effect.provide(Env())))

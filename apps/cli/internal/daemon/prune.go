@@ -239,7 +239,8 @@ func (s *SessionManager) RunPrune(ctx context.Context, req PruneRequest) (PruneR
 
 	if want(req.Orphans) {
 		rep := PruneCategoryReport{Category: "orphans"}
-		for _, dev := range s.OrphanedCloneCandidates() {
+		iosUDIDs, iosOrphans, iosOK := s.listIosDeviceUDIDs()
+		for _, dev := range iosOrphans {
 			rep.Files++
 			if req.DryRun {
 				continue
@@ -251,7 +252,45 @@ func (s *SessionManager) RunPrune(ctx context.Context, req PruneRequest) (PruneR
 			}
 			rep.Removed++
 		}
+		for _, avd := range s.OrphanedAndroidAVDCandidates() {
+			rep.Files++
+			rep.Bytes += avd.SizeBytes
+			if req.DryRun {
+				continue
+			}
+			var removeErr error
+			if avd.INIPath != "" {
+				if err := os.Remove(avd.INIPath); err != nil && !os.IsNotExist(err) {
+					removeErr = err
+				}
+			}
+			if avd.AVDPath != "" {
+				if err := os.RemoveAll(avd.AVDPath); err != nil {
+					removeErr = err
+				}
+			}
+			if removeErr != nil {
+				rep.Skipped++
+				rep.Errors = append(rep.Errors, removeErr.Error())
+				continue
+			}
+			rep.Removed++
+		}
 		add(rep)
+
+		if stale := s.StalePersistedSessions(iosUDIDs, iosOK); len(stale) > 0 {
+			prep := PruneCategoryReport{Category: "persisted", Files: len(stale)}
+			if !req.DryRun {
+				for _, entry := range stale {
+					if _, removed := s.removePersistedSession(entry.Platform, entry.Name); removed {
+						prep.Removed++
+					} else {
+						prep.Skipped++
+					}
+				}
+			}
+			add(prep)
+		}
 	}
 
 	sort.SliceStable(report.Categories, func(i, j int) bool { return report.Categories[i].Category < report.Categories[j].Category })
