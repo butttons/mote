@@ -42,6 +42,8 @@ func runDevice(args ParsedArgs, getenv func(string) string, stdout, stderr io.Wr
 			return runDeviceRotate(subArgs, getenv, stdout, stderr)
 		case "display-info":
 			return runDeviceDisplayInfo(subArgs, getenv, stdout, stderr)
+		case "posture":
+			return runDevicePosture(subArgs, getenv, stdout, stderr)
 		case "status-bar":
 			return runDeviceStatusBar(subArgs, getenv, stdout, stderr)
 		}
@@ -322,8 +324,22 @@ func runDeviceOverrides(args ParsedArgs, getenv func(string) string, stdout, std
 			payload["location"] = normalized
 		}
 	}
+	if raw, ok := args.stringFlag("posture"); ok {
+		value := strings.ToLower(strings.TrimSpace(raw))
+		if value == "" {
+			return fail(stderr, "--posture must not be empty.")
+		}
+		payload["posture"] = value
+	}
+	if raw, ok := args.stringFlag("hinge-angle"); ok {
+		v, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 180 {
+			return fail(stderr, "--hinge-angle must be a number between 0 and 180.")
+		}
+		payload["hingeAngle"] = strings.TrimSpace(raw)
+	}
 	if len(payload) == 0 {
-		return fail(stderr, "Pass at least one of --appearance, --text-size, --larger-a11y-sizes, --increase-contrast, --reduce-motion, --reduce-transparency, --show-borders, --color-filter, --voiceover, --liquid-glass, --orientation, or --location.")
+		return fail(stderr, "Pass at least one of --appearance, --text-size, --larger-a11y-sizes, --increase-contrast, --reduce-motion, --reduce-transparency, --show-borders, --color-filter, --voiceover, --liquid-glass, --orientation, --location, --posture, or --hinge-angle.")
 	}
 	outputFormat, formatErr := resolveOutputFormat(args, defaultOutputFormat(stdout, false))
 	if formatErr != nil {
@@ -342,6 +358,54 @@ func runDeviceOverrides(args ParsedArgs, getenv func(string) string, stdout, std
 		return client.FailError(stderr, err)
 	}
 	return outputSimpleActionResponse(raw, outputFormat, fmt.Sprintf("Updated device overrides on session %s.", sessionID), sessionID, stdout)
+}
+
+func runDevicePosture(args ParsedArgs, getenv func(string) string, stdout, stderr io.Writer) int {
+	if len(args.Positionals) < 1 || len(args.Positionals) > 2 {
+		return fail(stderr, "Usage: mote device posture [sessionId] <closed|half-open|partially-open|open|0..180> [--json]")
+	}
+	var explicit, rawValue string
+	if len(args.Positionals) == 1 {
+		rawValue = strings.TrimSpace(args.Positionals[0])
+	} else {
+		explicit = strings.TrimSpace(args.Positionals[0])
+		rawValue = strings.TrimSpace(args.Positionals[1])
+	}
+	if rawValue == "" {
+		return fail(stderr, "Usage: mote device posture [sessionId] <closed|half-open|partially-open|open|0..180> [--json]")
+	}
+	payload := map[string]any{}
+	if v, err := strconv.ParseFloat(rawValue, 64); err == nil {
+		if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 180 {
+			return fail(stderr, "Hinge angle must be between 0 and 180.")
+		}
+		payload["hingeAngle"] = rawValue
+	} else {
+		lower := strings.ToLower(rawValue)
+		switch lower {
+		case "closed", "folded", "half", "half-open", "half_open", "partially-open", "partially_open", "partial", "open", "open-flat", "open_flat", "flat", "unfolded":
+			payload["posture"] = lower
+		default:
+			return fail(stderr, "Posture must be closed, half-open (partially-open), open, or an angle between 0 and 180.")
+		}
+	}
+	outputFormat, formatErr := resolveOutputFormat(args, defaultOutputFormat(stdout, false))
+	if formatErr != nil {
+		return fail(stderr, "%v", formatErr)
+	}
+	sessionID, resolveErr := resolveSessionForCommand(explicit, getenv)
+	if resolveErr != nil {
+		return client.FailError(stderr, resolveErr)
+	}
+	hosts, hostErr := selectHosts(args, getenv)
+	if hostErr != nil {
+		return fail(stderr, "%v", hostErr)
+	}
+	_, raw, err := client.RequestOnHosts(hosts, "POST", sessionID, "/device", payload, 30_000)
+	if err != nil {
+		return client.FailError(stderr, err)
+	}
+	return outputSimpleActionResponse(raw, outputFormat, fmt.Sprintf("Updated posture on session %s.", sessionID), sessionID, stdout)
 }
 
 func validateTextSize(raw string) error {

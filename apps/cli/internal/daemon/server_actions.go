@@ -22,6 +22,7 @@ func videoTargetForSession(session *Session) VideoSessionTarget {
 	}
 	if session.Platform == "ios" {
 		target.UDID = session.Device.UDID
+		target.DisplayID = session.Device.DisplayID
 	} else {
 		target.Serial = session.Device.UDID
 	}

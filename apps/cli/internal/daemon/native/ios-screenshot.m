@@ -107,7 +107,7 @@ static BOOL writeJsonLineFd(int fd, NSDictionary *payload) {
 
 static NSString *resolveDeveloperDir(void) {
   const char *envDir = getenv("DEVELOPER_DIR");
-  if (envDir && envDir[0] != '\0') {
+  if (envDir && envDir[0] != '\0' && access(envDir, R_OK | X_OK) == 0) {
     return [NSString stringWithUTF8String:envDir];
   }
   const char *defaultXcode = "/Applications/Xcode.app/Contents/Developer";
@@ -146,10 +146,25 @@ static void *loadCoreSimulator(NSString *devDir) {
   return NULL;
 }
 
+static int gScreenID = 0;
+
+static int screenIDForDescriptor(id desc) {
+  if (!desc) return 0;
+  SEL spSel = NSSelectorFromString(@"screenProperties");
+  if (![desc respondsToSelector:spSel]) return 0;
+  id sp = ((id (*)(id, SEL))objc_msgSend)(desc, spSel);
+  if (!sp) return 0;
+  SEL idSel = NSSelectorFromString(@"screenID");
+  if (![sp respondsToSelector:idSel]) return 0;
+  return (int)((NSInteger (*)(id, SEL))objc_msgSend)(sp, idSel);
+}
+
 static IOSurfaceRef findActiveSurface(id io, id *outDisplayDesc) {
   Protocol *ioSurfProto = objc_getProtocol("SimDisplayIOSurfaceRenderable");
   if (!ioSurfProto) return NULL;
   NSArray *ports = ((id (*)(id, SEL))objc_msgSend)(io, @selector(ioPorts));
+  id fallbackDesc = nil;
+  IOSurfaceRef fallbackSurf = NULL;
   for (id port in ports) {
     id desc = ((id (*)(id, SEL))objc_msgSend)(port, @selector(descriptor));
     if (!desc || ![desc conformsToProtocol:ioSurfProto]) continue;
@@ -157,22 +172,45 @@ static IOSurfaceRef findActiveSurface(id io, id *outDisplayDesc) {
     if (!surfObj) continue;
     IOSurfaceRef surf = (__bridge IOSurfaceRef)surfObj;
     if (IOSurfaceGetWidth(surf) > 0 && IOSurfaceGetHeight(surf) > 0) {
+      if (gScreenID > 0) {
+        if (screenIDForDescriptor(desc) == gScreenID) {
+          if (outDisplayDesc) *outDisplayDesc = desc;
+          CFRetain(surf);
+          return surf;
+        }
+        if (!fallbackSurf) {
+          fallbackDesc = desc;
+          fallbackSurf = surf;
+          CFRetain(fallbackSurf);
+        }
+        continue;
+      }
       if (outDisplayDesc) *outDisplayDesc = desc;
       CFRetain(surf);
       return surf;
     }
+  }
+  if (fallbackSurf && gScreenID <= 0) {
+    if (outDisplayDesc) *outDisplayDesc = fallbackDesc;
+    return fallbackSurf;
+  }
+  if (fallbackSurf) {
+    if (outDisplayDesc) *outDisplayDesc = fallbackDesc;
+    return fallbackSurf;
   }
   return NULL;
 }
 
 static IOSurfaceRef currentSurface(id io, id *ioDisplayDesc) {
   if (ioDisplayDesc && *ioDisplayDesc) {
-    id surfObj = ((id (*)(id, SEL))objc_msgSend)(*ioDisplayDesc, @selector(framebufferSurface));
-    if (surfObj) {
-      IOSurfaceRef surf = (__bridge IOSurfaceRef)surfObj;
-      if (IOSurfaceGetWidth(surf) > 0 && IOSurfaceGetHeight(surf) > 0) {
-        CFRetain(surf);
-        return surf;
+    if (gScreenID <= 0 || screenIDForDescriptor(*ioDisplayDesc) == gScreenID) {
+      id surfObj = ((id (*)(id, SEL))objc_msgSend)(*ioDisplayDesc, @selector(framebufferSurface));
+      if (surfObj) {
+        IOSurfaceRef surf = (__bridge IOSurfaceRef)surfObj;
+        if (IOSurfaceGetWidth(surf) > 0 && IOSurfaceGetHeight(surf) > 0) {
+          CFRetain(surf);
+          return surf;
+        }
       }
     }
   }
@@ -342,6 +380,23 @@ static NSMutableData *encodeFastParallelPNG(const uint8_t *base,
   return png;
 }
 
+static int gRotateCW = 0;
+
+static uint8_t *rotateBGRA90CW(const uint8_t *src, size_t w, size_t h, size_t srcBpr) {
+  size_t dstW = h;
+  size_t dstH = w;
+  uint8_t *dst = (uint8_t *)malloc(dstW * dstH * 4);
+  if (!dst) return NULL;
+  for (size_t y = 0; y < h; y++) {
+    const uint32_t *srcRow = (const uint32_t *)(src + y * srcBpr);
+    size_t dstX = h - 1 - y;
+    for (size_t x = 0; x < w; x++) {
+      ((uint32_t *)dst)[x * dstW + dstX] = srcRow[x];
+    }
+  }
+  return dst;
+}
+
 static BOOL encodeSurface(IOSurfaceRef surface,
                           NSString *format,
                           double quality,
@@ -376,7 +431,22 @@ static BOOL encodeSurface(IOSurfaceRef surface,
       size_t allocSize = IOSurfaceGetAllocSize(surface);
       NSMutableData *fastPng = nil;
       if (base != NULL && bpr >= width * 4 && allocSize >= bpr * height) {
-        fastPng = encodeFastParallelPNG(base, width, height, bpr, isBGRA);
+        if (gRotateCW == 90) {
+          uint8_t *rotBuf = rotateBGRA90CW(base, width, height, bpr);
+          if (rotBuf) {
+            fastPng = encodeFastParallelPNG(rotBuf, height, width, height * 4, isBGRA);
+            free(rotBuf);
+            if (fastPng && fastPng.length > 0) {
+              IOSurfaceUnlock(surface, kIOSurfaceLockReadOnly, NULL);
+              if (outData) *outData = fastPng;
+              if (outWidth) *outWidth = height;
+              if (outHeight) *outHeight = width;
+              return YES;
+            }
+          }
+        } else {
+          fastPng = encodeFastParallelPNG(base, width, height, bpr, isBGRA);
+        }
       }
       IOSurfaceUnlock(surface, kIOSurfaceLockReadOnly, NULL);
       if (fastPng && fastPng.length > 0) {
@@ -523,6 +593,12 @@ int main(int argc, char **argv) {
         if (isfinite(q) && q > 0.0 && q <= 1.0) quality = q;
       } else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) {
         outPath = [NSString stringWithUTF8String:argv[++i]];
+      } else if (strcmp(argv[i], "--screen-id") == 0 && i + 1 < argc) {
+        int sid = atoi(argv[++i]);
+        if (sid > 0) gScreenID = sid;
+      } else if (strcmp(argv[i], "--rotate") == 0 && i + 1 < argc) {
+        int rot = atoi(argv[++i]);
+        if (rot == 0 || rot == 90 || rot == 180 || rot == 270) gRotateCW = rot;
       }
     }
 
@@ -671,6 +747,18 @@ int main(int argc, char **argv) {
             id oObj = dict[@"out"];
             if ([oObj isKindOfClass:[NSString class]] && [(NSString *)oObj length] > 0) {
               reqOutPath = (NSString *)oObj;
+            }
+            id sidObj = dict[@"screenId"];
+            if ([sidObj isKindOfClass:[NSNumber class]]) {
+              int sid = [(NSNumber *)sidObj intValue];
+              if (sid >= 0) gScreenID = sid;
+            }
+            id rotObj = dict[@"rotate"];
+            if ([rotObj isKindOfClass:[NSNumber class]]) {
+              int rot = [(NSNumber *)rotObj intValue];
+              if (rot == 0 || rot == 90 || rot == 180 || rot == 270) gRotateCW = rot;
+            } else {
+              gRotateCW = 0;
             }
           }
         }

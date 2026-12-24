@@ -262,7 +262,10 @@ func runDeployHostCmd(args []string, stdout, stderr io.Writer) int {
 	}
 
 	remoteScript := fmt.Sprintf(
-		"set -euo pipefail; chmod +x %q; mv %q %q; launchctl kickstart -k \"gui/$(id -u)/com.mote.daemon\"; "+
+		"set -euo pipefail; chmod +x %q; mv %q %q; "+
+			"plist=\"$HOME/Library/LaunchAgents/com.mote.daemon.plist\"; "+
+			"if [ -f \"$plist\" ]; then launchctl bootout \"gui/$(id -u)/com.mote.daemon\" 2>/dev/null || true; launchctl bootstrap \"gui/$(id -u)\" \"$plist\"; "+
+			"else launchctl kickstart -k \"gui/$(id -u)/com.mote.daemon\"; fi; "+
 			"for _ in $(seq 1 20); do body=$(curl -fsS http://127.0.0.1:%d/api/health 2>/dev/null || true); "+
 			"if echo \"$body\" | grep -q '\"status\":\"online\"'; then echo \"$body\"; exit 0; fi; sleep 0.5; done; "+
 			"echo 'health check did not report online' >&2; exit 1",

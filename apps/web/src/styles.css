@@ -7329,6 +7329,13 @@ button.rail-zoom-pct:hover:not(:disabled) {
     }
     .device-viewport {
         --device-h: 420px;
+        padding-left: 52px;
+        padding-right: 12px;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+    .device.is-foldable {
+        max-width: 100%;
     }
     .stage.has-text-bar .device-viewport {
         --device-h: 360px;
@@ -8964,6 +8971,19 @@ button.button-toggle:hover:not(:disabled) {
 }
 .device.is-tablet .device-screen {
     --phone-screen-radius: 16px;
+}
+/* Foldable (iPhone Duo) frame: reflects live outer/inner posture dimensions via --screen-ar. */
+.device.is-foldable {
+    --bezel-pad: calc(7px * var(--zoom));
+    --device-outer-radius: calc(34px * var(--zoom));
+}
+.device.is-foldable[data-posture="open"],
+.device.is-foldable[data-posture="partially-open"] {
+    --bezel-pad: calc(8px * var(--zoom));
+    --device-outer-radius: calc(24px * var(--zoom));
+}
+.device.is-foldable .screen-stream {
+    object-fit: cover;
 }
 /* Booting: a full-screen shimmer matching the device's real aspect, with a small chip. */
 .booting-overlay .booting-screen-shimmer {

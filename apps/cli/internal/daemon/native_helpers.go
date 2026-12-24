@@ -54,6 +54,7 @@ var (
 		flags: []string{
 			"-O2", "-fobjc-arc",
 			"-framework", "Foundation",
+			"-framework", "IOKit",
 		},
 	}
 	iosOcrHelperSpec = &helperSpec{

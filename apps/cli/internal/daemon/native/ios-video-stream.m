@@ -83,6 +83,8 @@ static int gIdleZeroFrameTicks = 0;
 
 static VTCompressionSessionRef gEncoder = NULL;
 static VTPixelTransferSessionRef gTransfer = NULL;
+static VTPixelRotationSessionRef gRotator = NULL;
+static int gRotateCW = 0;
 static int32_t gEncW = 0;
 static int32_t gEncH = 0;
 static int32_t gTargetFps = 60;
@@ -184,7 +186,7 @@ static void vtOutputCallback(void *outputCallbackRefCon,
 
 static NSString *resolveDeveloperDir(void) {
   const char *envDir = getenv("DEVELOPER_DIR");
-  if (envDir && envDir[0] != '\0') {
+  if (envDir && envDir[0] != '\0' && access(envDir, R_OK | X_OK) == 0) {
     return [NSString stringWithUTF8String:envDir];
   }
   NSTask *task = [[NSTask alloc] init];
@@ -356,17 +358,33 @@ static CVPixelBufferRef copySurfaceToPooledBuffer(IOSurfaceRef surface, int32_t 
     return NULL;
   }
 
-  if (!gTransfer) {
-    if (VTPixelTransferSessionCreate(kCFAllocatorDefault, &gTransfer) == noErr && gTransfer) {
-      VTSessionSetProperty(gTransfer, kVTPixelTransferPropertyKey_ScalingMode, kVTScalingMode_Normal);
-      VTSessionSetProperty(gTransfer, kVTPixelTransferPropertyKey_RealTime, kCFBooleanTrue);
+  BOOL copied = NO;
+  if (gRotateCW != 0) {
+    if (!gRotator) {
+      if (VTPixelRotationSessionCreate(kCFAllocatorDefault, &gRotator) == noErr && gRotator) {
+        CFStringRef rotVal = kVTRotation_0;
+        if (gRotateCW == 90) rotVal = kVTRotation_CW90;
+        else if (gRotateCW == 180) rotVal = kVTRotation_180;
+        else if (gRotateCW == 270) rotVal = kVTRotation_CCW90;
+        VTSessionSetProperty(gRotator, kVTPixelRotationPropertyKey_Rotation, rotVal);
+        VTSessionSetProperty(gRotator, kVTPixelRotationPropertyKey_ScalingMode, kVTScalingMode_Normal);
+      }
+    }
+    if (gRotator && VTPixelRotationSessionRotateImage(gRotator, src, dst) == noErr) {
+      copied = YES;
+    }
+  } else {
+    if (!gTransfer) {
+      if (VTPixelTransferSessionCreate(kCFAllocatorDefault, &gTransfer) == noErr && gTransfer) {
+        VTSessionSetProperty(gTransfer, kVTPixelTransferPropertyKey_ScalingMode, kVTScalingMode_Normal);
+        VTSessionSetProperty(gTransfer, kVTPixelTransferPropertyKey_RealTime, kCFBooleanTrue);
+      }
+    }
+    if (gTransfer && VTPixelTransferSessionTransferImage(gTransfer, src, dst) == noErr) {
+      copied = YES;
     }
   }
-
-  BOOL copied = NO;
-  if (gTransfer && VTPixelTransferSessionTransferImage(gTransfer, src, dst) == noErr) {
-    copied = YES;
-  } else if ((int32_t)CVPixelBufferGetWidth(src) == w && (int32_t)CVPixelBufferGetHeight(src) == h) {
+  if (!copied && gRotateCW == 0 && (int32_t)CVPixelBufferGetWidth(src) == w && (int32_t)CVPixelBufferGetHeight(src) == h) {
     /* CPU fallback only when dimensions match 1:1. */
     CVPixelBufferLockBaseAddress(src, kCVPixelBufferLock_ReadOnly);
     CVPixelBufferLockBaseAddress(dst, 0);
@@ -475,6 +493,19 @@ static void invalidateCachedSurface(void) {
   gSourceResolvedAt = 0;
 }
 
+static int gScreenID = 0;
+
+static int screenIDForDescriptor(id desc) {
+  if (!desc) return 0;
+  SEL spSel = NSSelectorFromString(@"screenProperties");
+  if (![desc respondsToSelector:spSel]) return 0;
+  id sp = ((id (*)(id, SEL))objc_msgSend)(desc, spSel);
+  if (!sp) return 0;
+  SEL idSel = NSSelectorFromString(@"screenID");
+  if (![sp respondsToSelector:idSel]) return 0;
+  return (int)((NSInteger (*)(id, SEL))objc_msgSend)(sp, idSel);
+}
+
 static IOSurfaceRef resolveActiveSurface(BOOL forceRefresh) {
   CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
   if (!forceRefresh && gCachedSurface && (now - gSourceResolvedAt) < kSourceCacheMaxAgeSec) {
@@ -486,6 +517,7 @@ static IOSurfaceRef resolveActiveSurface(BOOL forceRefresh) {
   IOSurfaceRef bestSurf = NULL;
   int64_t bestArea = -1;
   BOOL bestMatchedExpected = NO;
+  BOOL bestMatchedScreenID = NO;
 
   for (id desc in gDescriptors) {
     if (![desc respondsToSelector:surfSel]) continue;
@@ -496,8 +528,18 @@ static IOSurfaceRef resolveActiveSurface(BOOL forceRefresh) {
     size_t h = IOSurfaceGetHeight(surf);
     if (w == 0 || h == 0) continue;
 
+    BOOL matchedScreenID = (gScreenID > 0 && screenIDForDescriptor(desc) == gScreenID);
     BOOL matched = matchesExpectedSize(w, h);
     int64_t area = (int64_t)w * (int64_t)h;
+    if (bestMatchedScreenID && !matchedScreenID) continue;
+    if (!bestMatchedScreenID && matchedScreenID) {
+      bestDesc = desc;
+      bestSurf = surf;
+      bestArea = area;
+      bestMatchedExpected = matched;
+      bestMatchedScreenID = YES;
+      continue;
+    }
     if (bestMatchedExpected && !matched) continue;
     if ((!bestMatchedExpected && matched) || area > bestArea) {
       bestDesc = desc;
@@ -537,8 +579,10 @@ static BOOL captureAndEncode(BOOL force, BOOL forceKeyframe, BOOL refreshSurface
 
   int32_t srcW = (int32_t)IOSurfaceGetWidth(surface);
   int32_t srcH = (int32_t)IOSurfaceGetHeight(surface);
+  int32_t effW = (gRotateCW == 90 || gRotateCW == 270) ? srcH : srcW;
+  int32_t effH = (gRotateCW == 90 || gRotateCW == 270) ? srcW : srcH;
   int32_t curW = 0, curH = 0;
-  computeEncodedDimensions(srcW, srcH, &curW, &curH);
+  computeEncodedDimensions(effW, effH, &curW, &curH);
   if (curW <= 0 || curH <= 0) return YES;
 
   BOOL needKeyframe = forceKeyframe || !gHasEncodedAny || gForceReconfigure;
@@ -770,6 +814,12 @@ int main(int argc, char **argv) {
         if (v == 0 || (v >= 320 && v <= 4096)) {
           gMaxDim = v;
         }
+      } else if (strcmp(argv[i], "--screen-id") == 0 && i + 1 < argc) {
+        int v = atoi(argv[++i]);
+        if (v > 0) gScreenID = v;
+      } else if (strcmp(argv[i], "--rotate") == 0 && i + 1 < argc) {
+        int v = atoi(argv[++i]);
+        if (v == 90 || v == 180 || v == 270) gRotateCW = v;
       }
     }
 
@@ -940,6 +990,11 @@ int main(int argc, char **argv) {
         VTPixelTransferSessionInvalidate(gTransfer);
         CFRelease(gTransfer);
         gTransfer = NULL;
+      }
+      if (gRotator) {
+        VTPixelRotationSessionInvalidate(gRotator);
+        CFRelease(gRotator);
+        gRotator = NULL;
       }
       if (gPixelPool) {
         CVPixelBufferPoolRelease(gPixelPool);

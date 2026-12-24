@@ -17,6 +17,7 @@ import (
 )
 
 func runDaemon(args ParsedArgs, getenv func(string) string, stdout, stderr io.Writer) int {
+	daemon.SanitizeDeveloperDir(os.Getenv, os.Unsetenv, stderr)
 	port := 6080
 	if rawPort, ok := args.stringFlag("port"); ok {
 		parsed, err := strconv.Atoi(strings.TrimSpace(rawPort))

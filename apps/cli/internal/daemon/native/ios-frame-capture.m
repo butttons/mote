@@ -86,7 +86,7 @@ static void writeErrorJson(double startMs, NSString *message) {
 
 static NSString *resolveDeveloperDir(void) {
   const char *envDir = getenv("DEVELOPER_DIR");
-  if (envDir && envDir[0] != '\0') {
+  if (envDir && envDir[0] != '\0' && access(envDir, R_OK | X_OK) == 0) {
     return [NSString stringWithUTF8String:envDir];
   }
   const char *defaultXcode = "/Applications/Xcode.app/Contents/Developer";
@@ -140,12 +140,27 @@ static void *loadSimulatorKit(NSString *devDir) {
   return NULL;
 }
 
+static int gScreenID = 0;
+
+static int screenIDForDescriptor(id desc) {
+  if (!desc) return 0;
+  SEL spSel = NSSelectorFromString(@"screenProperties");
+  if (![desc respondsToSelector:spSel]) return 0;
+  id sp = ((id (*)(id, SEL))objc_msgSend)(desc, spSel);
+  if (!sp) return 0;
+  SEL idSel = NSSelectorFromString(@"screenID");
+  if (![sp respondsToSelector:idSel]) return 0;
+  return (int)((NSInteger (*)(id, SEL))objc_msgSend)(sp, idSel);
+}
+
 static IOSurfaceRef findActiveSurface(id io, id *outDisplayDesc) {
   if (![io respondsToSelector:@selector(ioPorts)]) return NULL;
   id portsObj = ((id (*)(id, SEL))objc_msgSend)(io, @selector(ioPorts));
   if (![portsObj isKindOfClass:[NSArray class]]) return NULL;
 
   Protocol *ioSurfProto = objc_getProtocol("SimDisplayIOSurfaceRenderable");
+  id fallbackDesc = nil;
+  IOSurfaceRef fallbackSurf = NULL;
   for (id port in (NSArray *)portsObj) {
     if (![port respondsToSelector:@selector(descriptor)]) continue;
     id desc = ((id (*)(id, SEL))objc_msgSend)(port, @selector(descriptor));
@@ -156,10 +171,27 @@ static IOSurfaceRef findActiveSurface(id io, id *outDisplayDesc) {
     if (!surfObj) continue;
     IOSurfaceRef surf = (__bridge IOSurfaceRef)surfObj;
     if (IOSurfaceGetWidth(surf) > 0 && IOSurfaceGetHeight(surf) > 0) {
+      if (gScreenID > 0) {
+        if (screenIDForDescriptor(desc) == gScreenID) {
+          if (outDisplayDesc) *outDisplayDesc = desc;
+          CFRetain(surf);
+          return surf;
+        }
+        if (!fallbackSurf) {
+          fallbackDesc = desc;
+          fallbackSurf = surf;
+          CFRetain(fallbackSurf);
+        }
+        continue;
+      }
       if (outDisplayDesc) *outDisplayDesc = desc;
       CFRetain(surf);
       return surf;
     }
+  }
+  if (fallbackSurf) {
+    if (outDisplayDesc) *outDisplayDesc = fallbackDesc;
+    return fallbackSurf;
   }
   return NULL;
 }
@@ -306,6 +338,12 @@ int main(int argc, char **argv) {
 
     NSString *udidString = [NSString stringWithUTF8String:argv[1]];
     NSString *outPath = [NSString stringWithUTF8String:argv[2]];
+    for (int i = 3; i < argc; i++) {
+      if (strcmp(argv[i], "--screen-id") == 0 && i + 1 < argc) {
+        int sid = atoi(argv[++i]);
+        if (sid > 0) gScreenID = sid;
+      }
+    }
     if (udidString.length == 0 || outPath.length == 0) {
       writeErrorJson(startMs, @"Usage: ios-frame-capture <udid> <out.png>");
       return 2;

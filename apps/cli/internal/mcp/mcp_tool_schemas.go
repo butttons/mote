@@ -376,6 +376,8 @@ func mcpBuildToolSchemas() map[string]map[string]any {
 	sessionDeviceProps["liquidGlass"] = mcpPropNumberMinMax("Liquid Glass opacity between 0 and 1 (iOS 26/27+).", 0, 1)
 	sessionDeviceProps["orientation"] = mcpPropEnum("Device orientation (iOS).", "portrait", "portraitUpsideDown", "landscapeLeft", "landscapeRight", "left", "right")
 	sessionDeviceProps["location"] = mcpPropNonEmptyString(`Simulated GPS location as "lat,lon" or "clear".`)
+	sessionDeviceProps["posture"] = mcpPropEnum("Foldable hinge posture (iPhone Duo, iOS 27+).", "closed", "partially-open", "open")
+	sessionDeviceProps["hingeAngle"] = mcpPropNumberMinMax("Foldable hinge angle in degrees between 0 and 180 (iPhone Duo, iOS 27+).", 0, 180)
 
 	sessionRotateProps := mcpSessionBaseProps("Session id to rotate.")
 	sessionRotateProps["orientation"] = mcpPropEnum("Target orientation or direction (omit to toggle portrait/landscape).", "portrait", "portraitUpsideDown", "landscapeLeft", "landscapeRight", "left", "right")

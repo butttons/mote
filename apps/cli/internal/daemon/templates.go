@@ -192,7 +192,9 @@ func (s *SessionManager) ListTemplateInfos() ([]TemplateInfo, *ApiError) {
 	templates = filterPinnedTemplatesByPlatform(templates, s.config.PinnedDevices)
 
 	goldenByNormalized := map[string]simctlDeviceEntry{}
-	if entries, listErr := s.driver.listSimctlDevices(false); listErr == nil {
+	if entries, listErr := s.driver.listSimctlDevices(false); listErr != nil {
+		log.Printf("ios template golden lookup failed: %s", listErr.Message)
+	} else {
 		for _, entry := range entries {
 			if strings.HasPrefix(strings.ToLower(entry.Name), "mote-template-") {
 				key := normalizeGoldenName(entry.Name)

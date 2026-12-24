@@ -170,6 +170,8 @@ static double gLogicalW = 402.0;
 static double gLogicalH = 874.0;
 static double gPixelW = 1206.0;
 static double gPixelH = 2622.0;
+static double gPointScale = 3.0;
+static int gActiveScreenID = 0;
 
 typedef void *(*IndigoHIDMessageForMouseNSEventFn)(
   CGPoint *point0,
@@ -276,7 +278,7 @@ static int failStartup(NSString *message) {
 
 static NSString *resolveDeveloperDir(void) {
   const char *envDir = getenv("DEVELOPER_DIR");
-  if (envDir && envDir[0] != '\0') {
+  if (envDir && envDir[0] != '\0' && access(envDir, R_OK | X_OK) == 0) {
     return [NSString stringWithUTF8String:envDir];
   }
   const char *defaultXcode = "/Applications/Xcode.app/Contents/Developer";
@@ -1265,24 +1267,47 @@ static BOOL ensureHidService(void) {
  * Coordinate normalization (mirrors daemon normalizeCoordPoint semantics)
  * ========================================================================= */
 
+static int gRotateCW = 0;
+
+static void applyDisplayRotationToUnit(double *u, double *v) {
+  if (gRotateCW == 90) {
+    double rx = *v;
+    double ry = 1.0 - *u;
+    *u = clamp01(rx);
+    *v = clamp01(ry);
+  } else if (gRotateCW == 180) {
+    *u = clamp01(1.0 - *u);
+    *v = clamp01(1.0 - *v);
+  } else if (gRotateCW == 270) {
+    double rx = 1.0 - *v;
+    double ry = *u;
+    *u = clamp01(rx);
+    *v = clamp01(ry);
+  }
+}
+
 static void normalizePointToUnit(double x, double y, double *outX, double *outY) {
   if (x >= 0.0 && y >= 0.0 && x <= 1.0 && y <= 1.0) {
     *outX = clamp01(x);
     *outY = clamp01(y);
+    applyDisplayRotationToUnit(outX, outY);
     return;
   }
   if (x <= gLogicalW && y <= gLogicalH) {
     *outX = clamp01(x / (gLogicalW > 0 ? gLogicalW : 1.0));
     *outY = clamp01(y / (gLogicalH > 0 ? gLogicalH : 1.0));
+    applyDisplayRotationToUnit(outX, outY);
     return;
   }
   if (x <= gPixelW && y <= gPixelH) {
     *outX = clamp01(x / (gPixelW > 0 ? gPixelW : 1.0));
     *outY = clamp01(y / (gPixelH > 0 ? gPixelH : 1.0));
+    applyDisplayRotationToUnit(outX, outY);
     return;
   }
   *outX = clamp01(x / (gLogicalW > 0 ? gLogicalW : 1.0));
   *outY = clamp01(y / (gLogicalH > 0 ? gLogicalH : 1.0));
+  applyDisplayRotationToUnit(outX, outY);
 }
 
 static void normalizeSwipeToUnit(double x1, double y1, double x2, double y2,
@@ -1293,6 +1318,8 @@ static void normalizeSwipeToUnit(double x1, double y1, double x2, double y2,
     *oy1 = clamp01(y1);
     *ox2 = clamp01(x2);
     *oy2 = clamp01(y2);
+    applyDisplayRotationToUnit(ox1, oy1);
+    applyDisplayRotationToUnit(ox2, oy2);
     return;
   }
   double maxX = fmax(x1, x2);
@@ -1307,6 +1334,8 @@ static void normalizeSwipeToUnit(double x1, double y1, double x2, double y2,
   *oy1 = clamp01(y1 / denomH);
   *ox2 = clamp01(x2 / denomW);
   *oy2 = clamp01(y2 / denomH);
+  applyDisplayRotationToUnit(ox1, oy1);
+  applyDisplayRotationToUnit(ox2, oy2);
 }
 
 static BOOL enqueueTouchPoint(id hidClient,
@@ -1620,12 +1649,25 @@ static BOOL performSwipe(double x1, double y1, double x2, double y2, double dura
  * IOSurface framebuffer PNG capture (verbatim logic from ios-frame-capture.m)
  * ========================================================================= */
 
+static int screenIDForDescriptor(id desc) {
+  if (!desc) return 0;
+  SEL spSel = NSSelectorFromString(@"screenProperties");
+  if (![desc respondsToSelector:spSel]) return 0;
+  id sp = ((id (*)(id, SEL))objc_msgSend)(desc, spSel);
+  if (!sp) return 0;
+  SEL idSel = NSSelectorFromString(@"screenID");
+  if (![sp respondsToSelector:idSel]) return 0;
+  return (int)((NSInteger (*)(id, SEL))objc_msgSend)(sp, idSel);
+}
+
 static IOSurfaceRef findActiveSurface(id io, id *outDisplayDesc) {
   if (![io respondsToSelector:@selector(ioPorts)]) return NULL;
   id portsObj = ((id (*)(id, SEL))objc_msgSend)(io, @selector(ioPorts));
   if (![portsObj isKindOfClass:[NSArray class]]) return NULL;
 
   Protocol *ioSurfProto = objc_getProtocol("SimDisplayIOSurfaceRenderable");
+  id fallbackDesc = nil;
+  IOSurfaceRef fallbackSurf = NULL;
   for (id port in (NSArray *)portsObj) {
     if (![port respondsToSelector:@selector(descriptor)]) continue;
     id desc = ((id (*)(id, SEL))objc_msgSend)(port, @selector(descriptor));
@@ -1636,22 +1678,41 @@ static IOSurfaceRef findActiveSurface(id io, id *outDisplayDesc) {
     if (!surfObj) continue;
     IOSurfaceRef surf = (__bridge IOSurfaceRef)surfObj;
     if (IOSurfaceGetWidth(surf) > 0 && IOSurfaceGetHeight(surf) > 0) {
+      if (gActiveScreenID > 0) {
+        if (screenIDForDescriptor(desc) == gActiveScreenID) {
+          if (outDisplayDesc) *outDisplayDesc = desc;
+          CFRetain(surf);
+          return surf;
+        }
+        if (!fallbackSurf) {
+          fallbackDesc = desc;
+          fallbackSurf = surf;
+          CFRetain(fallbackSurf);
+        }
+        continue;
+      }
       if (outDisplayDesc) *outDisplayDesc = desc;
       CFRetain(surf);
       return surf;
     }
+  }
+  if (fallbackSurf) {
+    if (outDisplayDesc) *outDisplayDesc = fallbackDesc;
+    return fallbackSurf;
   }
   return NULL;
 }
 
 static IOSurfaceRef currentSurface(id io, id *ioDisplayDesc) {
   if (ioDisplayDesc && *ioDisplayDesc) {
-    id surfObj = ((id (*)(id, SEL))objc_msgSend)(*ioDisplayDesc, @selector(framebufferSurface));
-    if (surfObj) {
-      IOSurfaceRef surf = (__bridge IOSurfaceRef)surfObj;
-      if (IOSurfaceGetWidth(surf) > 0 && IOSurfaceGetHeight(surf) > 0) {
-        CFRetain(surf);
-        return surf;
+    if (gActiveScreenID <= 0 || screenIDForDescriptor(*ioDisplayDesc) == gActiveScreenID) {
+      id surfObj = ((id (*)(id, SEL))objc_msgSend)(*ioDisplayDesc, @selector(framebufferSurface));
+      if (surfObj) {
+        IOSurfaceRef surf = (__bridge IOSurfaceRef)surfObj;
+        if (IOSurfaceGetWidth(surf) > 0 && IOSurfaceGetHeight(surf) > 0) {
+          CFRetain(surf);
+          return surf;
+        }
       }
     }
   }
@@ -1703,6 +1764,7 @@ static BOOL writeSurfacePNG(IOSurfaceRef surface,
   NSMutableData *buf = nil;
   NSDictionary *props = nil;
   NSError *writeErr = nil;
+  uint8_t *rotBuf = NULL;
 
   void *base = IOSurfaceGetBaseAddress(surface);
   size_t bpr = IOSurfaceGetBytesPerRow(surface);
@@ -1710,6 +1772,30 @@ static BOOL writeSurfacePNG(IOSurfaceRef surface,
   if (base == NULL || bpr < width * 4 || allocSize < bpr * height) {
     if (outError) *outError = @"IOSurface memory layout is invalid";
     goto cleanup;
+  }
+
+  size_t imgW = width;
+  size_t imgH = height;
+  size_t imgBpr = bpr;
+  const void *imgBase = base;
+  if (gRotateCW == 90) {
+    imgW = height;
+    imgH = width;
+    imgBpr = imgW * 4;
+    rotBuf = (uint8_t *)malloc(imgBpr * imgH);
+    if (!rotBuf) {
+      if (outError) *outError = @"Out of memory rotating screenshot";
+      goto cleanup;
+    }
+    const uint8_t *srcBytes = (const uint8_t *)base;
+    for (size_t y = 0; y < height; y++) {
+      const uint32_t *srcRow = (const uint32_t *)(srcBytes + y * bpr);
+      size_t dstX = height - 1 - y;
+      for (size_t x = 0; x < width; x++) {
+        ((uint32_t *)rotBuf)[x * imgW + dstX] = srcRow[x];
+      }
+    }
+    imgBase = rotBuf;
   }
 
   colorSpace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
@@ -1723,18 +1809,18 @@ static BOOL writeSurfacePNG(IOSurfaceRef surface,
     ? (kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst)
     : (kCGBitmapByteOrder32Big | kCGImageAlphaNoneSkipLast);
 
-  provider = CGDataProviderCreateWithData(NULL, base, bpr * height, NULL);
+  provider = CGDataProviderCreateWithData(NULL, imgBase, imgBpr * imgH, NULL);
   if (!provider) {
     if (outError) *outError = @"Failed to create CGDataProvider from IOSurface";
     goto cleanup;
   }
 
   image = CGImageCreate(
-    width,
-    height,
+    imgW,
+    imgH,
     8,
     32,
-    bpr,
+    imgBpr,
     colorSpace,
     bitmapInfo,
     provider,
@@ -1774,8 +1860,8 @@ static BOOL writeSurfacePNG(IOSurfaceRef surface,
     goto cleanup;
   }
 
-  if (outWidth) *outWidth = width;
-  if (outHeight) *outHeight = height;
+  if (outWidth) *outWidth = imgW;
+  if (outHeight) *outHeight = imgH;
   if (outBytes) *outBytes = buf.length;
   ok = YES;
 
@@ -1784,6 +1870,7 @@ cleanup:
   if (image) CGImageRelease(image);
   if (provider) CGDataProviderRelease(provider);
   if (colorSpace) CGColorSpaceRelease(colorSpace);
+  if (rotBuf) free(rotBuf);
   IOSurfaceUnlock(surface, kIOSurfaceLockReadOnly, NULL);
   return ok;
 }
@@ -2083,6 +2170,62 @@ static BOOL handleCommand(NSDictionary *request) {
     return NO;
   }
 
+  if ([cmd isEqualToString:@"display"]) {
+    int sid = 0;
+    id sidObj = request[@"screenId"];
+    if (!sidObj) sidObj = request[@"displayId"];
+    if ([sidObj isKindOfClass:[NSNumber class]]) {
+      sid = [(NSNumber *)sidObj intValue];
+    }
+    if (sid < 0 || sid > 999) {
+      writeJsonObject(@{ @"id": reqId, @"ok": @NO, @"error": @"screenId must be between 0 and 999" });
+      return NO;
+    }
+    int rot = 0;
+    id rotObj = request[@"rotate"];
+    if ([rotObj isKindOfClass:[NSNumber class]]) {
+      int rv = [(NSNumber *)rotObj intValue];
+      if (rv == 0 || rv == 90 || rv == 180 || rv == 270) rot = rv;
+    }
+    gActiveScreenID = sid;
+    gRotateCW = rot;
+    gDisplayDesc = nil;
+    if (!gIO) {
+      writeJsonObject(@{ @"id": reqId, @"ok": @NO, @"error": @"Simulator has no IO client" });
+      return NO;
+    }
+    id desc = nil;
+    IOSurfaceRef surf = findActiveSurface(gIO, &desc);
+    if (!surf) {
+      writeJsonObject(@{ @"id": reqId, @"ok": @NO, @"error": @"No matching active IOSurface for display" });
+      return NO;
+    }
+    gDisplayDesc = desc;
+    size_t sw = IOSurfaceGetWidth(surf);
+    size_t sh = IOSurfaceGetHeight(surf);
+    CFRelease(surf);
+    double s = (gPointScale > 0.5) ? gPointScale : 3.0;
+    if (gRotateCW == 90 || gRotateCW == 270) {
+      gPixelW = (double)sh;
+      gPixelH = (double)sw;
+    } else {
+      gPixelW = (double)sw;
+      gPixelH = (double)sh;
+    }
+    gLogicalW = gPixelW / s;
+    gLogicalH = gPixelH / s;
+    writeJsonObject(@{
+      @"id": reqId,
+      @"ok": @YES,
+      @"screenId": @(screenIDForDescriptor(desc)),
+      @"width": @(sw),
+      @"height": @(sh),
+      @"logicalWidth": @(gLogicalW),
+      @"logicalHeight": @(gLogicalH),
+    });
+    return NO;
+  }
+
   if ([cmd isEqualToString:@"quit"]) {
     writeJsonObject(@{ @"id": reqId, @"ok": @YES });
     return YES;
@@ -2119,6 +2262,7 @@ static void probeScreenGeometry(id device) {
     gPixelW = size.width;
     gPixelH = size.height;
     double s = (scale > 0.5f) ? (double)scale : 1.0;
+    gPointScale = s;
     gLogicalW = size.width / s;
     gLogicalH = size.height / s;
   }
@@ -2261,10 +2405,9 @@ int main(int argc, char **argv) {
           if (sw > 0 && sh > 0) {
             gPixelW = (double)sw;
             gPixelH = (double)sh;
-            if (gLogicalW <= 0 || gLogicalH <= 0 || gLogicalW > gPixelW) {
-              gLogicalW = gPixelW / 3.0;
-              gLogicalH = gPixelH / 3.0;
-            }
+            double s = (gPointScale > 0.5) ? gPointScale : 3.0;
+            gLogicalW = gPixelW / s;
+            gLogicalH = gPixelH / s;
           }
           CFRelease(probeSurf);
         }

@@ -186,7 +186,7 @@ static NSString *axSubroleNameFromEnum(NSUInteger subroleEnum) {
 
 static NSString *resolveDeveloperDir(void) {
   const char *envDir = getenv("DEVELOPER_DIR");
-  if (envDir && envDir[0] != '\0') {
+  if (envDir && envDir[0] != '\0' && access(envDir, R_OK | X_OK) == 0) {
     return [NSString stringWithUTF8String:envDir];
   }
   const char *defaultXcode = "/Applications/Xcode.app/Contents/Developer";

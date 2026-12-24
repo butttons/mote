@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"os"
 	"os/exec"
@@ -45,17 +46,20 @@ func deviceErrorCode(message, code, stderr string) *DeviceError {
 }
 
 type DriverTemplate struct {
-	ID         string
-	Name       string
-	Platform   string
-	Runtime    string
-	Resolution string
-	Warm       int
-	Booting    int
-	BootEtaSec *int
-	UDID       string
-	AVD        string
-	State      string
+	ID              string
+	Name            string
+	Platform        string
+	Runtime         string
+	Resolution      string
+	Foldable        bool
+	OuterResolution string
+	InnerResolution string
+	Warm            int
+	Booting         int
+	BootEtaSec      *int
+	UDID            string
+	AVD             string
+	State           string
 }
 
 type DeviceInstanceInfo struct {
@@ -264,6 +268,7 @@ type DeviceDriver struct {
 	usedPorts               map[int]bool
 	androidPids             map[string]int
 	iosScreenshotChannels   map[string]*IosScreenshotChannel
+	iosDisplayIDs           map[string]int
 	androidAutomationDriver AndroidAutomationDriver
 	iosPersistentDriver     *IosPersistentDriver
 	installCache            map[installCacheKey]installCacheEntry
@@ -299,6 +304,7 @@ func NewDeviceDriver(config *Config, runner CommandRunner, options ...DeviceDriv
 		usedPorts:               map[int]bool{},
 		androidPids:             map[string]int{},
 		iosScreenshotChannels:   map[string]*IosScreenshotChannel{},
+		iosDisplayIDs:           map[string]int{},
 		androidAutomationDriver: opts.AndroidAutomationDriver,
 		iosPersistentDriver:     opts.IosPersistentDriver,
 		installCache:            map[installCacheKey]installCacheEntry{},
@@ -456,6 +462,7 @@ var iosResolutions = map[string]string{
 	"iPhone 14":                  "1170×2532",
 	"iPhone 13":                  "1170×2532",
 	"iPhone SE (3rd generation)": "750×1334",
+	"iPhone Duo":                 "1398×2034",
 }
 
 func ResolutionForIos(name string) string {
@@ -572,6 +579,7 @@ func (d *DeviceDriver) listSimctlDevices(availableOnly bool) ([]simctlDeviceEntr
 func (d *DeviceDriver) discoverIosTemplates() []DriverTemplate {
 	entries, err := d.listSimctlDevices(true)
 	if err != nil {
+		log.Printf("ios template discovery failed: %s", err.Message)
 		entries = []simctlDeviceEntry{}
 	}
 	d.mu.Lock()
@@ -598,7 +606,7 @@ func (d *DeviceDriver) discoverIosTemplates() []DriverTemplate {
 			warm = 1
 		}
 		eta := 30
-		out = append(out, DriverTemplate{
+		tpl := DriverTemplate{
 			ID:         entry.UDID,
 			Name:       entry.Name,
 			Platform:   "ios",
@@ -609,7 +617,13 @@ func (d *DeviceDriver) discoverIosTemplates() []DriverTemplate {
 			BootEtaSec: &eta,
 			UDID:       entry.UDID,
 			State:      entry.State,
-		})
+		}
+		if IsFoldableIosDevice(entry.Name) {
+			tpl.Foldable = true
+			tpl.OuterResolution = iPhoneDuoSpec.OuterResolution
+			tpl.InnerResolution = iPhoneDuoSpec.InnerResolution
+		}
+		out = append(out, tpl)
 	}
 	return out
 }
@@ -677,6 +691,7 @@ func (d *DeviceDriver) ListTemplates() ([]DriverTemplate, *DeviceError) {
 func (d *DeviceDriver) listBootedIosDevices() []AttachedDevice {
 	out, err := d.run("xcrun", []string{"simctl", "list", "devices", "booted", "-j"}, 15000, false)
 	if err != nil {
+		log.Printf("ios booted device discovery failed: %s", err.Message)
 		return []AttachedDevice{}
 	}
 	var parsed struct {
@@ -1455,8 +1470,9 @@ func (d *DeviceDriver) destroyAndroidDevice(params DestroyDeviceParams) *DeviceE
 // iOS screenshot channel
 
 type IosScreenshotOptions struct {
-	Format  string
-	Quality *float64
+	Format   string
+	Quality  *float64
+	ScreenID int
 }
 
 type screenshotResult struct {
@@ -1789,6 +1805,12 @@ func (c *IosScreenshotChannel) drainLocked() {
 	if next.options.Format == "" {
 		payload["format"] = "png"
 	}
+	if next.options.ScreenID > 0 {
+		payload["screenId"] = next.options.ScreenID
+		if rot := DuoDisplayRotationCW(next.options.ScreenID); rot > 0 {
+			payload["rotate"] = rot
+		}
+	}
 	data, _ := json.Marshal(payload)
 	if _, err := c.stdin.Write(append(data, '\n')); err != nil {
 		if active.timer != nil {
@@ -1956,7 +1978,11 @@ func (d *DeviceDriver) captureIosFrameScreenshot(udid string) ([]byte, bool) {
 		return nil, false
 	}
 	tmpFile := filepath.Join(os.TempDir(), "mote-frame-"+randomHex(6)+".png")
-	if _, err := d.run(helperBin, []string{udid, tmpFile}, 15000, false); err != nil {
+	args := []string{udid, tmpFile}
+	if screenID := d.IosDisplayID(udid); screenID > 0 {
+		args = append(args, "--screen-id", strconv.Itoa(screenID))
+	}
+	if _, err := d.run(helperBin, args, 15000, false); err != nil {
 		_ = os.Remove(tmpFile)
 		return nil, false
 	}
@@ -2005,7 +2031,7 @@ func (d *DeviceDriver) captureIosScreenshot(params CaptureScreenshotParams) ([]b
 			if format == "" {
 				format = "png"
 			}
-			data, err := channel.Capture(IosScreenshotOptions{Format: format, Quality: params.Quality})
+			data, err := channel.Capture(IosScreenshotOptions{Format: format, Quality: params.Quality, ScreenID: d.IosDisplayID(udid)})
 			if err == nil && len(data) > 0 {
 				return data, nil
 			}

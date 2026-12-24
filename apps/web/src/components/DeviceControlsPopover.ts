@@ -11,14 +11,22 @@ import {
   ColorFilter,
   DeviceOrientation,
   type DeviceSettings,
+  FoldablePosture,
   type Platform
 } from "../domain.ts"
 import { Icon } from "../ui/icons.ts"
 
 const AppearanceMode = Schema.Literals(["light", "dark"])
 const OrientationToggle = makeToggleGroup({ value: DeviceOrientation })
+const PostureToggle = makeToggleGroup({ value: FoldablePosture })
 const AppearanceToggle = makeToggleGroup({ value: AppearanceMode })
 const ColorFilterToggle = makeToggleGroup({ value: ColorFilter })
+
+const POSTURE_ITEMS: ReadonlyArray<{ readonly value: FoldablePosture; readonly label: string }> = [
+  { value: "closed", label: "Closed" },
+  { value: "partially-open", label: "Half" },
+  { value: "open", label: "Open" }
+]
 
 const IOS_TEXT_SIZES: ReadonlyArray<{ readonly value: string; readonly label: string }> = [
   { value: "extraSmall", label: "Extra Small (XS)" },
@@ -110,8 +118,6 @@ const extractDisplayChips = (info: Readonly<Record<string, unknown>> | null): Re
   if (fps !== undefined) chips.push(`${Math.round(fps)} Hz`)
   const orient = str("orientation") ?? str("currentOrientation")
   if (orient !== undefined) chips.push(orient)
-  const backlight = str("backlightState") ?? str("state")
-  if (backlight !== undefined) chips.push(backlight)
   if (chips.length === 0) {
     for (const [k, v] of Object.entries(info).slice(0, 4)) {
       if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
@@ -134,6 +140,8 @@ export interface DeviceControlsPopoverProps {
   readonly error: string | null
   readonly settings: DeviceSettings
   readonly displayInfo: Readonly<Record<string, unknown>> | null
+  readonly foldable?: boolean
+  readonly hingeAngleDraft?: number
   readonly liquidGlassDraft: number
   readonly statusBarTime: string
   readonly statusBarBattery: string
@@ -143,6 +151,9 @@ export interface DeviceControlsPopoverProps {
   readonly onRefresh: () => unknown
   readonly onRotate: (orientation?: DeviceOrientation) => unknown
   readonly onShake: () => unknown
+  readonly onPosture?: (posture: FoldablePosture) => unknown
+  readonly onHingeAngleInput?: (angle: number) => unknown
+  readonly onHingeAngleCommit?: (angle: number) => unknown
   readonly onAppearance: (appearance: "light" | "dark") => unknown
   readonly onTextSize: (size: string) => unknown
   readonly onLiquidGlassInput: (value: number) => unknown
@@ -167,6 +178,13 @@ export const DeviceControlsPopover = <M>(h: Html.H<M>, props: DeviceControlsPopo
   const isIos = props.platform === "ios"
   const disabled = props.ended || props.applying || props.waiting
   const currentOrientation = props.settings.orientation as DeviceOrientation | undefined
+  const currentPosture = (
+    props.settings.posture === "open" || props.settings.posture === "partially-open" || props.settings.posture === "closed"
+      ? props.settings.posture
+      : "closed"
+  ) as FoldablePosture
+  const isFoldable = props.foldable === true || props.settings.foldable === true
+  const hingeAngle = props.hingeAngleDraft ?? props.settings.hingeAngle ?? 0
   const currentAppearance = props.settings.appearance === "dark" ? "dark" : "light"
   const currentColorFilter = (
     COLOR_FILTER_ITEMS.some((i) => i.value === props.settings.colorFilter)
@@ -251,6 +269,74 @@ export const DeviceControlsPopover = <M>(h: Html.H<M>, props: DeviceControlsPopo
               props.error === null
                 ? null
                 : h.div.class("device-error").attr("role", "alert").children(props.error),
+
+              // Foldable hinge & posture (iPhone Duo)
+              isFoldable
+                ? h.section.class("device-section").children(
+                  h.div.class("device-section-head").children(
+                    h.span.class("device-section-label").children("Foldable display"),
+                    h.span.class("device-row-value", "mono").children(
+                      props.settings.activeDisplay === "inner" ? "Inner" : "Outer"
+                    )
+                  ),
+                  PostureToggle(h, {
+                    key: "dc-posture",
+                    props: {
+                      value: [currentPosture],
+                      items: POSTURE_ITEMS.map(({ value }) => ({ value, disabled }))
+                    },
+                    onEmit: {
+                      Toggled: ({ value }) => {
+                        const next = value[0]
+                        return next === undefined || props.onPosture === undefined ? undefined : props.onPosture(next) as M
+                      }
+                    },
+                    view: (tg) =>
+                      tg.root(h.div.class("segmented", "device-seg").attr("aria-label", "Foldable posture")).children(
+                        POSTURE_ITEMS.map(({ value, label }) =>
+                          tg.item({
+                            element: h.button.class("segment", currentPosture === value && "is-active"),
+                            value
+                          }).children(label)
+                        )
+                      )
+                  }),
+                  h.div.class("device-row").children(
+                    h.span.class("device-row-label").children("Hinge angle"),
+                    h.span.class("device-row-value", "mono").children(`${Math.round(hingeAngle)}°`)
+                  ),
+                  h.input.class("device-range")
+                    .attrs({
+                      type: "range",
+                      min: "0",
+                      max: "180",
+                      step: "1",
+                      value: `${Math.round(hingeAngle)}`,
+                      "aria-label": "Hinge angle"
+                    })
+                    .disabled(disabled)
+                    .value(`${Math.round(hingeAngle)}`)
+                    .on("input", ({ value }) => {
+                      const v = Number(value)
+                      return Number.isFinite(v) && props.onHingeAngleInput !== undefined
+                        ? props.onHingeAngleInput(v) as M
+                        : undefined
+                    })
+                    .on("change", ({ value }) => {
+                      const v = Number(value)
+                      return Number.isFinite(v) && props.onHingeAngleCommit !== undefined
+                        ? props.onHingeAngleCommit(v) as M
+                        : undefined
+                    }),
+                  (props.settings.outerResolution !== undefined || props.settings.innerResolution !== undefined)
+                    ? h.div.class("device-row").children(
+                      h.span.class("device-row-label", "mono").children(
+                        `${props.settings.outerResolution ?? "1398×2034"} · ${props.settings.innerResolution ?? "2853×2007"}`
+                      )
+                    )
+                    : null
+                )
+                : null,
 
               // Orientation & motion
               h.section.class("device-section").children(

@@ -261,12 +261,18 @@ export const DeviceTemplate = Schema.Struct({
   runtime: Schema.String,
   /** e.g. `1206×2622` */
   resolution: Schema.String,
+  foldable: Schema.optional(Schema.Boolean),
+  outerResolution: Schema.optional(Schema.String),
+  innerResolution: Schema.optional(Schema.String),
   warm: Schema.Number,
   booting: Schema.Number,
   /** Seconds until a booting instance is ready, or a cold boot estimate. */
   bootEtaSec: Schema.NullOr(Schema.Number)
 })
 export type DeviceTemplate = typeof DeviceTemplate.Type
+
+export const FoldablePosture = Schema.Literals(["closed", "partially-open", "open"])
+export type FoldablePosture = typeof FoldablePosture.Type
 
 export const SessionDevice = Schema.Struct({
   templateId: Schema.String,
@@ -275,7 +281,14 @@ export const SessionDevice = Schema.Struct({
   /** e.g. `1206×2622`; optional for older daemons. */
   resolution: Schema.optional(Schema.String),
   /** Simulator UDID or emulator serial. */
-  udid: Schema.optional(Schema.String)
+  udid: Schema.optional(Schema.String),
+  foldable: Schema.optional(Schema.Boolean),
+  posture: Schema.optional(Schema.String),
+  hingeAngle: Schema.optional(Schema.Number),
+  activeDisplay: Schema.optional(Schema.String),
+  displayId: Schema.optional(Schema.Number),
+  outerResolution: Schema.optional(Schema.String),
+  innerResolution: Schema.optional(Schema.String)
 })
 
 /** `GET /api/sessions` rows and `GET /api/sessions/:id`. Times are epoch ms. */
@@ -639,7 +652,14 @@ export const DeviceSettings = Schema.Struct({
   voiceOver: Schema.optional(Schema.Boolean),
   liquidGlassOpacity: Schema.optional(Schema.Number),
   orientation: Schema.optional(Schema.String),
-  orientationLocked: Schema.optional(Schema.Boolean)
+  orientationLocked: Schema.optional(Schema.Boolean),
+  foldable: Schema.optional(Schema.Boolean),
+  posture: Schema.optional(Schema.String),
+  hingeAngle: Schema.optional(Schema.Number),
+  activeDisplay: Schema.optional(Schema.String),
+  displayId: Schema.optional(Schema.Number),
+  outerResolution: Schema.optional(Schema.String),
+  innerResolution: Schema.optional(Schema.String)
 })
 export type DeviceSettings = typeof DeviceSettings.Type
 
@@ -665,7 +685,9 @@ export const DeviceOverridesPatch = Schema.Struct({
   voiceOver: Schema.optional(Schema.Literals(["on", "off"])),
   liquidGlass: Schema.optional(Schema.Union([Schema.String, Schema.Number])),
   orientation: Schema.optional(DeviceOrientation),
-  location: Schema.optional(Schema.String)
+  location: Schema.optional(Schema.String),
+  posture: Schema.optional(FoldablePosture),
+  hingeAngle: Schema.optional(Schema.Union([Schema.String, Schema.Number]))
 })
 export type DeviceOverridesPatch = typeof DeviceOverridesPatch.Type
 
@@ -674,7 +696,14 @@ export const DeviceOverridesResponse = Schema.Struct({
   ok: Schema.Boolean,
   sessionId: Schema.String,
   platform: Schema.String,
-  overrides: Schema.Array(Schema.String)
+  overrides: Schema.Array(Schema.String),
+  posture: Schema.optional(Schema.String),
+  hingeAngle: Schema.optional(Schema.Number),
+  activeDisplay: Schema.optional(Schema.String),
+  displayId: Schema.optional(Schema.Number),
+  resolution: Schema.optional(Schema.String),
+  outerResolution: Schema.optional(Schema.String),
+  innerResolution: Schema.optional(Schema.String)
 })
 export type DeviceOverridesResponse = typeof DeviceOverridesResponse.Type
 

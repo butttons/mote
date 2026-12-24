@@ -108,6 +108,7 @@ import {
   formatExpiry,
   formatRecordedAt,
   formatTenthsClock,
+  isFoldableDeviceName,
   isTabletDeviceName,
   timeOfDay
 } from "../ui/parts.ts"
@@ -1380,6 +1381,7 @@ const PlayerView = <M extends RecordingPlayerMessage>(
             h.div.class(
               "player-video-frame",
               `device-${rec.platform}`,
+              isFoldableDeviceName(rec.device) && "is-foldable",
               isTabletDeviceName(rec.device) && "is-tablet",
               isLandscape && "is-landscape",
               model.zoom !== 100 && "is-zoomed"
@@ -1539,7 +1541,7 @@ const PlayerView = <M extends RecordingPlayerMessage>(
                   })
                   : null
               ),
-              h.div.class("scrubber-preview", isTabletDeviceName(rec.device) && "is-tablet").attrs({ "data-visible": "false", "aria-hidden": "true" }).children(
+              h.div.class("scrubber-preview", isFoldableDeviceName(rec.device) && "is-foldable", isTabletDeviceName(rec.device) && "is-tablet").attrs({ "data-visible": "false", "aria-hidden": "true" }).children(
                 h.div.class("scrubber-preview-frame").children(
                   h.video
                     .key(`rec-preview-${rec.id}`)

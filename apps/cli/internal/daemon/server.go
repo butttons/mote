@@ -1562,10 +1562,21 @@ func (s *daemonServer) handleAPI(w http.ResponseWriter, r *http.Request, method 
 					}
 					overrides.Orientation, _ = bodyMap["orientation"].(string)
 					overrides.Location, _ = bodyMap["location"].(string)
+					overrides.Posture, _ = bodyMap["posture"].(string)
+					if ha, ok := bodyMap["hingeAngle"].(string); ok {
+						overrides.HingeAngle = ha
+					} else if haNum, ok := numberValue(bodyMap["hingeAngle"]); ok {
+						overrides.HingeAngle = formatGoNumber(haNum)
+					}
 					result, execErr := s.manager.ApplyDeviceOverrides(sessionID, overrides)
 					if execErr != nil {
 						writeAPIError(w, execErr, s.cors)
 						return
+					}
+					if strings.TrimSpace(overrides.Posture) != "" || strings.TrimSpace(overrides.HingeAngle) != "" {
+						if updated, gErr := s.manager.GetSession(sessionID); gErr == nil && s.videoHub != nil {
+							s.videoHub.RestartSourceWithTarget(sessionID, videoTargetForSession(updated))
+						}
 					}
 					writeJSONResponse(w, 200, result, s.cors)
 					return

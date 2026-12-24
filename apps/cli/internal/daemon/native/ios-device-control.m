@@ -23,6 +23,7 @@
  *   ios-device-control <udid> set-color-filter <off|grayscale|deuteranopia|protanopia|tritanopia>
  *   ios-device-control <udid> set-voiceover <on|off>
  *   ios-device-control <udid> set-liquid-glass <0..1>
+ *   ios-device-control <udid> set-hinge <0..180>
  *   ios-device-control <udid> display-info
  *
  * Prints one JSON line on stdout:
@@ -41,6 +42,7 @@
  *        "CoreDevice.input": { ... } }
  */
 #import <Foundation/Foundation.h>
+#import <IOKit/IOKitLib.h>
 #include <mach/mach.h>
 #include <mach/message.h>
 #import <objc/message.h>
@@ -59,6 +61,82 @@ static const char *kSvcUIStyle = "com.apple.coredevice.feature.customizeuistyle"
 static const char *kSvcLiquidGlass = "com.apple.coredevice.feature.customizeliquidglass";
 static const char *kSvcVoiceOver = "com.apple.coredevice.feature.voiceover";
 static const char *kSvcDisplayInfo = "com.apple.coredevice.feature.getdisplayinfo";
+static const char *kSvcVendorHID = "com.apple.coredevice.feature.remote.hid.vendordefined";
+
+extern CFDataRef IOCFSerialize(CFTypeRef object, CFOptionFlags options);
+
+static BOOL setHingeAngle(id device, double angle, NSString **error) {
+  EndpointFromPortFn endpointFromPort = (EndpointFromPortFn)dlsym(RTLD_DEFAULT, "xpc_endpoint_create_mach_port_4sim");
+  EnableSimToHostFn enableSimToHost = (EnableSimToHostFn)dlsym(RTLD_DEFAULT, "xpc_connection_enable_sim2host_4sim");
+  if (!endpointFromPort || !enableSimToHost) {
+    *error = @"this macOS lacks the XPC simulator SPIs";
+    return NO;
+  }
+  NSError *err = nil;
+  mach_port_t port = ((mach_port_t (*)(id, SEL, id, NSError **))objc_msgSend)(
+    device, @selector(lookup:error:), [NSString stringWithUTF8String:kSvcVendorHID], &err);
+  if (port == MACH_PORT_NULL) {
+    *error = [NSString stringWithFormat:@"%s is not available (is the simulator booted?): %@",
+              kSvcVendorHID, err.localizedDescription ?: @"lookup failed"];
+    return NO;
+  }
+  xpc_object_t endpoint = endpointFromPort(port, 0, 0);
+  if (!endpoint) {
+    *error = @"could not create an XPC endpoint";
+    return NO;
+  }
+  xpc_connection_t connection = xpc_connection_create_from_endpoint(endpoint);
+  enableSimToHost(connection);
+  xpc_connection_set_event_handler(connection, ^(__unused xpc_object_t event) {});
+  xpc_connection_activate(connection);
+
+  /* Synchronize with dtuhidd before sending the vendor-defined event. */
+  xpc_object_t barrier = xpc_dictionary_create(NULL, NULL, 0);
+  xpc_dictionary_set_bool(barrier, "isBarrier", true);
+  xpc_dictionary_set_string(barrier, "featureIdentifier", kSvcVendorHID);
+  dispatch_semaphore_t done = dispatch_semaphore_create(0);
+  __block BOOL barrierFailed = NO;
+  xpc_connection_send_message_with_reply(connection, barrier,
+    dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(xpc_object_t reply) {
+      barrierFailed = (xpc_get_type(reply) == XPC_TYPE_ERROR);
+      dispatch_semaphore_signal(done);
+    });
+  if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC)) != 0 || barrierFailed) {
+    xpc_connection_cancel(connection);
+    *error = @"vendor HID barrier failed";
+    return NO;
+  }
+
+  NSDictionary *payloadDict = @{
+    @"provider" : @"com.apple.dt.testmanagerd",
+    @"source" : @"hinge-slider-control",
+    @"type" : @"range",
+    @"value" : @(angle),
+  };
+  CFDataRef serialized = IOCFSerialize((__bridge CFTypeRef)payloadDict, 1);
+  if (!serialized) {
+    xpc_connection_cancel(connection);
+    *error = @"failed to serialize hinge payload";
+    return NO;
+  }
+  NSData *data = (__bridge_transfer NSData *)serialized;
+  xpc_object_t payload = xpc_dictionary_create(NULL, NULL, 0);
+  xpc_dictionary_set_uint64(payload, "usagePage", 0xff61);
+  xpc_dictionary_set_uint64(payload, "usage", 0x5b);
+  xpc_dictionary_set_uint64(payload, "version", 0);
+  xpc_dictionary_set_data(payload, "data", data.bytes, data.length);
+
+  xpc_object_t msg = xpc_dictionary_create(NULL, NULL, 0);
+  xpc_dictionary_set_string(msg, "messageType", "IndigoVendorDefinedEvent");
+  xpc_dictionary_set_bool(msg, "isBarrier", false);
+  xpc_dictionary_set_string(msg, "featureIdentifier", kSvcVendorHID);
+  xpc_dictionary_set_value(msg, "payload", payload);
+  xpc_connection_send_message(connection, msg);
+  /* Wait for SpringBoard to settle any display transition triggered by the hinge change. */
+  usleep(1200000);
+  xpc_connection_cancel(connection);
+  return YES;
+}
 
 static void emit(BOOL ok, NSDictionary *extra) {
   NSMutableDictionary *out = [NSMutableDictionary dictionaryWithDictionary:extra ?: @{}];
@@ -81,7 +159,7 @@ static int fail(NSString *message) {
 
 static NSString *resolveDeveloperDir(void) {
   const char *envDir = getenv("DEVELOPER_DIR");
-  if (envDir && envDir[0] != '\0') return [NSString stringWithUTF8String:envDir];
+  if (envDir && envDir[0] != '\0' && access(envDir, R_OK | X_OK) == 0) return [NSString stringWithUTF8String:envDir];
   NSTask *task = [[NSTask alloc] init];
   task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/xcode-select"];
   task.arguments = @[ @"-p" ];
@@ -485,6 +563,18 @@ int main(int argc, char **argv) {
       NSDictionary *out = callAction(device, udid, kSvcDisplayInfo, "com.apple.coredevice.action.displayinfo", NULL, &error);
       if (!out) return fail(error);
       emit(YES, @{ @"displayInfo" : out });
+      return 0;
+    }
+
+    if ([command isEqualToString:@"set-hinge"]) {
+      if (argc < 4) return fail(@"missing hinge angle");
+      char *endPtr = NULL;
+      double angle = strtod(argv[3], &endPtr);
+      if (endPtr == argv[3] || *endPtr != '\0' || !isfinite(angle) || angle < 0.0 || angle > 180.0) {
+        return fail(@"hinge angle must be a number between 0 and 180");
+      }
+      if (!setHingeAngle(device, angle, &error)) return fail(error);
+      emit(YES, @{ @"hingeAngle" : @(angle) });
       return 0;
     }
 

@@ -135,6 +135,14 @@ type sessionState struct {
 	cloneName            string
 	screenWidth          int
 	screenHeight         int
+	foldable             bool
+	posture              string
+	hingeAngle           float64
+	hasHinge             bool
+	activeDisplay        string
+	activeDisplayID      int
+	outerResolution      string
+	innerResolution      string
 	hotReloadPort        int
 	hotReloadDir         string
 	hotReloadPatchSeq    int
@@ -257,6 +265,26 @@ func (s *SessionManager) toPublicSessionLocked(record *sessionRecord) Session {
 		Runtime:    state.runtime,
 		Resolution: fmt.Sprintf("%d×%d", state.screenWidth, state.screenHeight),
 		UDID:       deviceUDID,
+	}
+	if state.foldable || IsFoldableIosDevice(state.templateName) {
+		device.Foldable = true
+		device.Posture = state.posture
+		if state.hasHinge {
+			angle := state.hingeAngle
+			device.HingeAngle = &angle
+		}
+		device.ActiveDisplay = state.activeDisplay
+		device.DisplayID = state.activeDisplayID
+		if state.outerResolution != "" {
+			device.OuterResolution = state.outerResolution
+		} else {
+			device.OuterResolution = iPhoneDuoSpec.OuterResolution
+		}
+		if state.innerResolution != "" {
+			device.InnerResolution = state.innerResolution
+		} else {
+			device.InnerResolution = iPhoneDuoSpec.InnerResolution
+		}
 	}
 	session := Session{
 		ID:               state.id,
@@ -486,16 +514,19 @@ func (s *SessionManager) ListTemplates() ([]DeviceTemplate, *ApiError) {
 			installedApps = s.warmPool.InstalledAppsForTemplate(template.ID)
 		}
 		rows = append(rows, DeviceTemplate{
-			ID:            template.ID,
-			Platform:      template.Platform,
-			Name:          template.Name,
-			Label:         deviceLabelFor(s.config.DeviceLabels, template),
-			Runtime:       template.Runtime,
-			Resolution:    template.Resolution,
-			Warm:          warm,
-			Booting:       booting,
-			BootEtaSec:    eta,
-			InstalledApps: installedApps,
+			ID:              template.ID,
+			Platform:        template.Platform,
+			Name:            template.Name,
+			Label:           deviceLabelFor(s.config.DeviceLabels, template),
+			Runtime:         template.Runtime,
+			Resolution:      template.Resolution,
+			Foldable:        template.Foldable,
+			OuterResolution: template.OuterResolution,
+			InnerResolution: template.InnerResolution,
+			Warm:            warm,
+			Booting:         booting,
+			BootEtaSec:      eta,
+			InstalledApps:   installedApps,
 		})
 	}
 	return rows, nil
@@ -760,6 +791,8 @@ func (s *SessionManager) CreateSession(raw any) (*Session, *ApiError) {
 	if platform == "android" {
 		fallbackW, fallbackH = 1080, 2400
 		defaultRuntime = "Android"
+	} else if IsFoldableIosDevice(requestedTemplate) {
+		fallbackW, fallbackH = iPhoneDuoSpec.OuterWidth, iPhoneDuoSpec.OuterHeight
 	}
 	s.mu.Lock()
 	activeCount := 0
@@ -799,6 +832,9 @@ func (s *SessionManager) CreateSession(raw any) (*Session, *ApiError) {
 		url:                 urlValue,
 		screenWidth:         fallbackW,
 		screenHeight:        fallbackH,
+		foldable:            platform == "ios" && IsFoldableIosDevice(requestedTemplate),
+		outerResolution:     iPhoneDuoSpec.OuterResolution,
+		innerResolution:     iPhoneDuoSpec.InnerResolution,
 	}
 	s.records[id] = &sessionRecord{state: state, events: []ActivityEntry{}, screenshots: []Screenshot{}}
 	s.mu.Unlock()
@@ -996,6 +1032,7 @@ func (s *SessionManager) CreateSession(raw any) (*Session, *ApiError) {
 			}
 			template = *matched
 			w, h := parseResolutionDim(template.Resolution, platform)
+			var updatedPublic *Session
 			s.mu.Lock()
 			if record := s.records[id]; record != nil {
 				record.state.templateID = template.ID
@@ -1005,8 +1042,18 @@ func (s *SessionManager) CreateSession(raw any) (*Session, *ApiError) {
 				}
 				record.state.screenWidth = w
 				record.state.screenHeight = h
+				if template.Foldable || IsFoldableIosDevice(template.Name) {
+					record.state.foldable = true
+					record.state.outerResolution = iPhoneDuoSpec.OuterResolution
+					record.state.innerResolution = iPhoneDuoSpec.InnerResolution
+				}
+				pub := s.toPublicSessionLocked(record)
+				updatedPublic = &pub
 			}
 			s.mu.Unlock()
+			if updatedPublic != nil {
+				s.publish(HostEvent{Type: "session.updated", Session: updatedPublic})
+			}
 			createdInfo, createErr := s.driver.CreateDevice(CreateDeviceParams{
 				Platform:    platform,
 				Template:    template,
@@ -3108,6 +3155,51 @@ func (s *SessionManager) refreshScreenSize(id string) {
 		if state.status != "running" && state.status != "idle" {
 			time.Sleep(time.Second)
 			continue
+		}
+		if state.platform == "ios" && (state.foldable || IsFoldableIosDevice(state.templateName)) {
+			if info, err := s.driver.FetchActiveIosDisplay(state.udid); err == nil && info != nil {
+				_ = s.driver.SetIosDisplayID(state.udid, info.DisplayID)
+				s.mu.Lock()
+				changed := false
+				var public Session
+				if rec := s.records[id]; rec != nil {
+					if !rec.state.foldable {
+						rec.state.foldable = true
+						rec.state.outerResolution = iPhoneDuoSpec.OuterResolution
+						rec.state.innerResolution = iPhoneDuoSpec.InnerResolution
+						changed = true
+					}
+					if rec.state.activeDisplayID != info.DisplayID || rec.state.activeDisplay != info.Name {
+						rec.state.activeDisplayID = info.DisplayID
+						rec.state.activeDisplay = info.Name
+						changed = true
+					}
+					if !rec.state.hasHinge {
+						if info.Name == "inner" {
+							rec.state.posture = "open"
+							rec.state.hingeAngle = 180
+						} else {
+							rec.state.posture = "closed"
+							rec.state.hingeAngle = 0
+						}
+						rec.state.hasHinge = true
+						changed = true
+					}
+					if info.Width > 0 && info.Height > 0 && (rec.state.screenWidth != info.Width || rec.state.screenHeight != info.Height) {
+						rec.state.screenWidth = info.Width
+						rec.state.screenHeight = info.Height
+						changed = true
+					}
+					if changed {
+						public = s.toPublicSessionLocked(rec)
+					}
+				}
+				s.mu.Unlock()
+				if changed {
+					s.publish(HostEvent{Type: "session.updated", Session: &public})
+				}
+				return
+			}
 		}
 		data, derr := s.driver.CaptureScreenshot(CaptureScreenshotParams{
 			Platform:   state.platform,

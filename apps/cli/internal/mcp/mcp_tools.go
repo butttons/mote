@@ -2188,7 +2188,7 @@ func (s *mcpServer) toolSessionDevice(raw map[string]any) (any, error) {
 	for _, key := range []string{
 		"appearance", "textSize", "largerA11ySizes", "increaseContrast",
 		"reduceMotion", "reduceTransparency", "showBorders", "colorFilter",
-		"voiceOver", "orientation", "location",
+		"voiceOver", "orientation", "location", "posture",
 	} {
 		if v, ok := raw[key].(string); ok && strings.TrimSpace(v) != "" {
 			body[key] = strings.TrimSpace(v)
@@ -2196,6 +2196,9 @@ func (s *mcpServer) toolSessionDevice(raw map[string]any) (any, error) {
 	}
 	if lg, ok := raw["liquidGlass"]; ok && lg != nil {
 		body["liquidGlass"] = lg
+	}
+	if ha, ok := raw["hingeAngle"]; ok && ha != nil {
+		body["hingeAngle"] = ha
 	}
 	method := http.MethodGet
 	var payload any

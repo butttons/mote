@@ -200,24 +200,34 @@ type HostConfig struct {
 }
 
 type DeviceTemplate struct {
-	ID            string   `json:"id"`
-	Platform      string   `json:"platform"`
-	Name          string   `json:"name"`
-	Label         string   `json:"label,omitempty"`
-	Runtime       string   `json:"runtime"`
-	Resolution    string   `json:"resolution"`
-	Warm          int      `json:"warm"`
-	Booting       int      `json:"booting"`
-	BootEtaSec    *int     `json:"bootEtaSec"`
-	InstalledApps []string `json:"installedApps,omitempty"`
+	ID              string   `json:"id"`
+	Platform        string   `json:"platform"`
+	Name            string   `json:"name"`
+	Label           string   `json:"label,omitempty"`
+	Runtime         string   `json:"runtime"`
+	Resolution      string   `json:"resolution"`
+	Foldable        bool     `json:"foldable,omitempty"`
+	OuterResolution string   `json:"outerResolution,omitempty"`
+	InnerResolution string   `json:"innerResolution,omitempty"`
+	Warm            int      `json:"warm"`
+	Booting         int      `json:"booting"`
+	BootEtaSec      *int     `json:"bootEtaSec"`
+	InstalledApps   []string `json:"installedApps,omitempty"`
 }
 
 type SessionDevice struct {
-	TemplateID string `json:"templateId"`
-	Name       string `json:"name"`
-	Runtime    string `json:"runtime"`
-	Resolution string `json:"resolution"`
-	UDID       string `json:"udid,omitempty"`
+	TemplateID      string   `json:"templateId"`
+	Name            string   `json:"name"`
+	Runtime         string   `json:"runtime"`
+	Resolution      string   `json:"resolution"`
+	UDID            string   `json:"udid,omitempty"`
+	Foldable        bool     `json:"foldable,omitempty"`
+	Posture         string   `json:"posture,omitempty"`
+	HingeAngle      *float64 `json:"hingeAngle,omitempty"`
+	ActiveDisplay   string   `json:"activeDisplay,omitempty"`
+	DisplayID       int      `json:"displayId,omitempty"`
+	OuterResolution string   `json:"outerResolution,omitempty"`
+	InnerResolution string   `json:"innerResolution,omitempty"`
 }
 
 type Session struct {

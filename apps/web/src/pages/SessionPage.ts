@@ -110,6 +110,7 @@ import {
   duration,
   EmptyState,
   formatDelta,
+  isFoldableDeviceName,
   isTabletDeviceName,
   longClock,
   StatusPill,
@@ -430,6 +431,7 @@ export const SessionMessage = UiSchema.TaggedEnum({
   AppliedDeviceOverride: { patch: DeviceOverridesPatch },
   SucceededDeviceOverride: { patch: DeviceOverridesPatch },
   UpdatedLiquidGlassDraft: { value: Schema.Number },
+  UpdatedHingeAngleDraft: { value: Schema.Number },
   UpdatedStatusBarTime: { value: Schema.String },
   UpdatedStatusBarBattery: { value: Schema.String },
   UpdatedStatusBarWifi: { value: Schema.String },
@@ -530,6 +532,7 @@ const SessionModel = Schema.Struct({
   deviceApplying: Schema.Boolean,
   displayInfo: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
   liquidGlassDraft: Schema.Number,
+  hingeAngleDraft: Schema.Number,
   statusBarTime: Schema.String,
   statusBarBattery: Schema.String,
   statusBarWifi: Schema.String,
@@ -1345,6 +1348,7 @@ export const SessionPageNoDeps = Html.component({
     deviceApplying: false,
     displayInfo: null,
     liquidGlassDraft: 0.5,
+    hingeAngleDraft: 0,
     statusBarTime: "9:41",
     statusBarBattery: "100",
     statusBarWifi: "3",
@@ -1424,6 +1428,7 @@ export const SessionPageNoDeps = Html.component({
         deviceSettingsError: null,
         deviceSettings: settings,
         ...(settings.liquidGlassOpacity === undefined ? {} : { liquidGlassDraft: settings.liquidGlassOpacity }),
+        ...(settings.hingeAngle === undefined ? {} : { hingeAngleDraft: settings.hingeAngle }),
         ...(settings.orientation === undefined ? {} : { landscape: isLandscapeOrientation(settings.orientation) })
       }),
     FailedDeviceSettings: ($, { reason }) =>
@@ -1469,15 +1474,65 @@ export const SessionPageNoDeps = Html.component({
       const { notice, wait } = flash($.model, "Sent shake", "ok")
       return $.evolve({ deviceApplying: false, notice }).run(wait)
     },
-    AppliedDeviceOverride: ($, { patch }) =>
-      $.evolve({ deviceApplying: true, deviceSettingsError: null }).run(
+    AppliedDeviceOverride: ($, { patch }) => {
+      const prev = $.model.deviceSettings
+      const postureAngle = patch.hingeAngle !== undefined
+        ? Number(patch.hingeAngle)
+        : patch.posture === "open"
+          ? 180
+          : patch.posture === "partially-open"
+            ? 120
+            : patch.posture === "closed"
+              ? 0
+              : undefined
+      const resolvedPosture = patch.posture !== undefined
+        ? patch.posture
+        : postureAngle !== undefined
+          ? (postureAngle < 111 ? "closed" : postureAngle < 165 ? "partially-open" : "open")
+          : undefined
+      const resolvedDisplay = postureAngle !== undefined
+        ? (postureAngle >= 111 ? "inner" : "outer")
+        : undefined
+      return $.evolve({
+        deviceApplying: true,
+        deviceSettingsError: null,
+        ...(postureAngle !== undefined
+          ? {
+            hingeAngleDraft: postureAngle,
+            deviceSettings: {
+              ...prev,
+              ...(resolvedPosture !== undefined ? { posture: resolvedPosture } : {}),
+              hingeAngle: postureAngle,
+              ...(resolvedDisplay !== undefined ? { activeDisplay: resolvedDisplay } : {})
+            }
+          }
+          : {})
+      }).run(
         ApplyDeviceOverrides.make({ id: $.props.id, patch }).pipe(Command.match({
           onSuccess: () => SessionMessage.SucceededDeviceOverride({ patch }),
           onFailure: (error) => SessionMessage.FailedDeviceAction({ reason: error.reason })
         }))
-      ),
+      )
+    },
     SucceededDeviceOverride: ($, { patch }) => {
       const prev = $.model.deviceSettings
+      const postureAngle = patch.hingeAngle !== undefined
+        ? Number(patch.hingeAngle)
+        : patch.posture === "open"
+          ? 180
+          : patch.posture === "partially-open"
+            ? 120
+            : patch.posture === "closed"
+              ? 0
+              : undefined
+      const resolvedPosture = patch.posture !== undefined
+        ? patch.posture
+        : postureAngle !== undefined
+          ? (postureAngle < 111 ? "closed" : postureAngle < 165 ? "partially-open" : "open")
+          : undefined
+      const resolvedDisplay = postureAngle !== undefined
+        ? (postureAngle >= 111 ? "inner" : "outer")
+        : undefined
       const next: DeviceSettings = {
         ...prev,
         ...(patch.appearance !== undefined ? { appearance: patch.appearance } : {}),
@@ -1490,16 +1545,21 @@ export const SessionPageNoDeps = Html.component({
         ...(patch.colorFilter !== undefined ? { colorFilter: patch.colorFilter } : {}),
         ...(patch.voiceOver !== undefined ? { voiceOver: patch.voiceOver === "on" } : {}),
         ...(patch.liquidGlass !== undefined ? { liquidGlassOpacity: Number(patch.liquidGlass) } : {}),
+        ...(resolvedPosture !== undefined ? { posture: resolvedPosture } : {}),
+        ...(postureAngle !== undefined ? { hingeAngle: postureAngle } : {}),
+        ...(resolvedDisplay !== undefined ? { activeDisplay: resolvedDisplay } : {}),
         ...(patch.orientation !== undefined ? { orientation: patch.orientation } : {})
       }
       return $.evolve({
         deviceApplying: false,
         deviceSettings: next,
         ...(patch.orientation !== undefined ? { landscape: isLandscapeOrientation(patch.orientation) } : {}),
-        ...(patch.liquidGlass !== undefined ? { liquidGlassDraft: Number(patch.liquidGlass) } : {})
+        ...(patch.liquidGlass !== undefined ? { liquidGlassDraft: Number(patch.liquidGlass) } : {}),
+        ...(postureAngle !== undefined ? { hingeAngleDraft: postureAngle } : {})
       })
     },
     UpdatedLiquidGlassDraft: ($, { value }) => $.evolve({ liquidGlassDraft: value }),
+    UpdatedHingeAngleDraft: ($, { value }) => $.evolve({ hingeAngleDraft: value }),
     UpdatedStatusBarTime: ($, { value }) => $.evolve({ statusBarTime: value }),
     UpdatedStatusBarBattery: ($, { value }) => $.evolve({ statusBarBattery: value }),
     UpdatedStatusBarWifi: ($, { value }) => $.evolve({ statusBarWifi: value }),
@@ -2477,9 +2537,11 @@ const BootingOverlay = <M extends SessionMessage>(h: Html.H<M>) =>
     )
   )
 
-/** iPads (and any wide screen) get a tablet frame: thinner bezel, smaller corners, no notch. */
-const isTabletDevice = (name: string, aspectRatio: number): boolean =>
-  isTabletDeviceName(name) || aspectRatio > 0.62
+/** iPads (and any wide non-foldable screen) get a tablet frame: thinner bezel, smaller corners, no notch. */
+const isTabletDevice = (name: string, aspectRatio: number, foldable?: boolean): boolean => {
+  if (foldable === true || isFoldableDeviceName(name)) return false
+  return isTabletDeviceName(name) || aspectRatio > 0.62
+}
 
 const SessionLoadingSkeleton = <M extends SessionMessage>(h: Html.H<M>) =>
   h.div.class("session-skeleton").attrs({ role: "status", "aria-label": "Connecting to session" }).children(
@@ -2746,6 +2808,8 @@ const SessionView = <M extends SessionMessage>(
               error: model.deviceSettingsError,
               settings: model.deviceSettings,
               displayInfo: model.displayInfo,
+              foldable: session.device.foldable === true || isFoldableDeviceName(session.device.name),
+              hingeAngleDraft: model.hingeAngleDraft,
               liquidGlassDraft: model.liquidGlassDraft,
               statusBarTime: model.statusBarTime,
               statusBarBattery: model.statusBarBattery,
@@ -2755,6 +2819,9 @@ const SessionView = <M extends SessionMessage>(
               onRefresh: () => send(SessionMessage.RefreshedDeviceSettings()),
               onRotate: (orientation) => send(SessionMessage.RequestedRotate({ orientation })),
               onShake: () => send(SessionMessage.RequestedShake()),
+              onPosture: (posture) => send(SessionMessage.AppliedDeviceOverride({ patch: { posture } })),
+              onHingeAngleInput: (value) => send(SessionMessage.UpdatedHingeAngleDraft({ value })),
+              onHingeAngleCommit: (value) => send(SessionMessage.AppliedDeviceOverride({ patch: { hingeAngle: value } })),
               onAppearance: (appearance) => send(SessionMessage.AppliedDeviceOverride({ patch: { appearance } })),
               onTextSize: (textSize) => send(SessionMessage.AppliedDeviceOverride({ patch: { textSize } })),
               onLiquidGlassInput: (value) => send(SessionMessage.UpdatedLiquidGlassDraft({ value })),
@@ -3197,18 +3264,22 @@ const DeviceFrame = <M extends SessionMessage>(
     h.div.class(
       "device",
       `device-${session.platform}`,
-      isTabletDevice(session.device.name, aspectRatio) && "is-tablet",
+      (session.device.foldable === true || isFoldableDeviceName(session.device.name)) && "is-foldable",
+      isTabletDevice(session.device.name, aspectRatio, session.device.foldable) && "is-tablet",
       model.landscape && "is-landscape",
       interact && "is-interactive"
     )
       .style({ "--screen-ar": `${aspectRatio}`, "--zoom": `${model.zoom / 100}` })
-      .attrs(model.landscape
-        ? {
-          "data-orientation": isLandscapeOrientation(model.deviceSettings.orientation)
-            ? model.deviceSettings.orientation!
-            : "landscapeLeft"
-        }
-        : {})
+      .attrs({
+        ...(session.device.posture !== undefined ? { "data-posture": session.device.posture } : {}),
+        ...(model.landscape
+          ? {
+            "data-orientation": isLandscapeOrientation(model.deviceSettings.orientation)
+              ? model.deviceSettings.orientation!
+              : "landscapeLeft"
+          }
+          : {})
+      })
       .children(
         h.div.class("device-bezel").children(
           h.div.ref(Screen)

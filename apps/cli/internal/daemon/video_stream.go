@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -167,6 +168,7 @@ type VideoSessionTarget struct {
 	Serial    string
 	Width     int
 	Height    int
+	DisplayID int
 	// ClientID / ClientLabel identify the viewer that opened the socket (from ?clientId=&clientLabel=).
 	ClientID    string
 	ClientLabel string
@@ -641,7 +643,14 @@ func startIosH264Source(target VideoSessionTarget, callbacks VideoSourceCallback
 
 	callbacks.OnConfig(VideoConfigMessage{Type: "config", Codec: VideoCodecH264, Width: currentWidth, Height: currentHeight})
 
-	cmd := exec.Command(helperBin, []string{udid, "--fps", iosHelperFPS, "--bitrate", iosHelperBitrate}...)
+	args := []string{udid, "--fps", iosHelperFPS, "--bitrate", iosHelperBitrate}
+	if target.DisplayID > 0 {
+		args = append(args, "--screen-id", strconv.Itoa(target.DisplayID))
+	}
+	if rot := DuoDisplayRotationCW(target.DisplayID); rot > 0 {
+		args = append(args, "--rotate", strconv.Itoa(rot))
+	}
+	cmd := exec.Command(helperBin, args...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return startJpegFallbackSource(target, callbacks, capturer, nil)
@@ -921,6 +930,7 @@ func (b *SessionVideoBroadcaster) RestartSource() {
 		b.mu.Unlock()
 		return
 	}
+	target := b.target
 	old := b.source
 	b.source = &noopVideoSource{}
 	b.gopFrames = nil
@@ -936,7 +946,7 @@ func (b *SessionVideoBroadcaster) RestartSource() {
 	if old != nil {
 		old.Stop()
 	}
-	next := b.factory(b.target, b.callbacks)
+	next := b.factory(target, b.callbacks)
 	if next == nil {
 		next = &noopVideoSource{}
 	}
@@ -950,12 +960,30 @@ func (b *SessionVideoBroadcaster) RestartSource() {
 	b.mu.Unlock()
 }
 
+func (b *SessionVideoBroadcaster) RestartSourceWithTarget(target VideoSessionTarget) {
+	b.mu.Lock()
+	if !b.closed {
+		b.target = target
+	}
+	b.mu.Unlock()
+	b.RestartSource()
+}
+
 func (h *VideoStreamHub) RestartSource(sessionID string) {
 	h.mu.Lock()
 	b := h.sessions[sessionID]
 	h.mu.Unlock()
 	if b != nil {
 		b.RestartSource()
+	}
+}
+
+func (h *VideoStreamHub) RestartSourceWithTarget(sessionID string, target VideoSessionTarget) {
+	h.mu.Lock()
+	b := h.sessions[sessionID]
+	h.mu.Unlock()
+	if b != nil {
+		b.RestartSourceWithTarget(target)
 	}
 }
 

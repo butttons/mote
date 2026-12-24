@@ -20,6 +20,8 @@ type DeviceOverrides struct {
 	LiquidGlass        string
 	Orientation        string
 	Location           string
+	Posture            string
+	HingeAngle         string
 }
 
 func (o DeviceOverrides) empty() bool {
@@ -34,15 +36,18 @@ func (o DeviceOverrides) empty() bool {
 		strings.TrimSpace(o.VoiceOver) == "" &&
 		strings.TrimSpace(o.LiquidGlass) == "" &&
 		strings.TrimSpace(o.Orientation) == "" &&
-		strings.TrimSpace(o.Location) == ""
+		strings.TrimSpace(o.Location) == "" &&
+		strings.TrimSpace(o.Posture) == "" &&
+		strings.TrimSpace(o.HingeAngle) == ""
 }
 
 type DeviceOverridesParams struct {
-	SessionID string
-	Platform  string
-	DeviceID  string
-	UDID      string
-	Serial    string
+	SessionID  string
+	Platform   string
+	DeviceID   string
+	DeviceName string
+	UDID       string
+	Serial     string
 	DeviceOverrides
 }
 
@@ -431,6 +436,35 @@ func (d *DeviceDriver) ApplyDeviceOverrides(params DeviceOverridesParams) *Devic
 		}
 	}
 
+	if rawPosture, rawAngle := strings.TrimSpace(params.Posture), strings.TrimSpace(params.HingeAngle); rawPosture != "" || rawAngle != "" {
+		if params.Platform != "ios" {
+			return deviceErrorCode("Foldable posture/hingeAngle overrides are only supported on iOS foldable simulators.", "INVALID_REQUEST", "")
+		}
+		if params.DeviceName != "" && !IsFoldableIosDevice(params.DeviceName) {
+			return deviceErrorCode(fmt.Sprintf("Device %q does not support foldable posture/hinge controls.", params.DeviceName), "INVALID_REQUEST", "")
+		}
+		var angle float64
+		var ok bool
+		if rawAngle != "" {
+			angle, ok = ParseDuoPostureAngle(rawAngle)
+			if !ok {
+				return deviceErrorCode("hingeAngle must be a number between 0 and 180.", "INVALID_REQUEST", "")
+			}
+		} else {
+			angle, ok = ParseDuoPostureAngle(rawPosture)
+			if !ok {
+				return deviceErrorCode(`posture must be "closed", "partially-open" ("half-open"), "open", or an angle in [0,180].`, "INVALID_REQUEST", "")
+			}
+		}
+		info, err := d.SetHingeAngle(udid, angle)
+		if err != nil {
+			return err
+		}
+		if info != nil && info.DisplayID > 0 {
+			_ = d.SetIosDisplayID(udid, info.DisplayID)
+		}
+	}
+
 	return nil
 }
 
@@ -461,6 +495,7 @@ func (s *SessionManager) ApplyDeviceOverrides(id string, overrides DeviceOverrid
 		SessionID:       id,
 		Platform:        state.platform,
 		DeviceID:        state.deviceID,
+		DeviceName:      state.templateName,
 		UDID:            state.udid,
 		Serial:          state.serial,
 		DeviceOverrides: overrides,
@@ -521,6 +556,14 @@ func (s *SessionManager) ApplyDeviceOverrides(id string, overrides DeviceOverrid
 	if v := strings.TrimSpace(overrides.Location); v != "" {
 		parts = append(parts, "location")
 		argsParts = append(argsParts, "location="+v)
+	}
+	if v := strings.TrimSpace(overrides.Posture); v != "" {
+		parts = append(parts, "posture")
+		argsParts = append(argsParts, "posture="+strings.ToLower(v))
+	}
+	if v := strings.TrimSpace(overrides.HingeAngle); v != "" {
+		parts = append(parts, "hingeAngle")
+		argsParts = append(argsParts, "hingeAngle="+v)
 	}
 	argsLabel := strings.Join(argsParts, ", ")
 	_, _ = s.RecordActivity(id, RecordActivityDraft{
@@ -583,6 +626,73 @@ func (s *SessionManager) ApplyDeviceOverrides(id string, overrides DeviceOverrid
 	}
 	if v := strings.TrimSpace(overrides.Location); v != "" {
 		result["location"] = v
+	}
+	if rawPosture, rawAngle := strings.TrimSpace(overrides.Posture), strings.TrimSpace(overrides.HingeAngle); rawPosture != "" || rawAngle != "" {
+		angleRaw := rawAngle
+		if angleRaw == "" {
+			angleRaw = rawPosture
+		}
+		angle, _ := ParseDuoPostureAngle(angleRaw)
+		posture := DuoPostureForAngle(angle)
+		expectedDisplayID := iPhoneDuoSpec.OuterDisplayID
+		if angle >= iPhoneDuoSpec.DisplaySwapAngle {
+			expectedDisplayID = iPhoneDuoSpec.InnerDisplayID
+		}
+		activeDisplay, activeDisplayID := "", 0
+		width, height := state.screenWidth, state.screenHeight
+		if info, err := s.driver.FetchActiveIosDisplay(state.udid, expectedDisplayID); err == nil && info != nil {
+			activeDisplay = info.Name
+			activeDisplayID = info.DisplayID
+			if info.Width > 0 && info.Height > 0 {
+				width = info.Width
+				height = info.Height
+			}
+			_ = s.driver.SetIosDisplayID(state.udid, info.DisplayID)
+		}
+		s.mu.Lock()
+		var public Session
+		hasPublic := false
+		if rec := s.records[id]; rec != nil {
+			rec.state.foldable = true
+			rec.state.posture = posture
+			rec.state.hingeAngle = angle
+			rec.state.hasHinge = true
+			if activeDisplay != "" {
+				rec.state.activeDisplay = activeDisplay
+			}
+			if activeDisplayID > 0 {
+				rec.state.activeDisplayID = activeDisplayID
+			}
+			if rec.state.outerResolution == "" {
+				rec.state.outerResolution = iPhoneDuoSpec.OuterResolution
+			}
+			if rec.state.innerResolution == "" {
+				rec.state.innerResolution = iPhoneDuoSpec.InnerResolution
+			}
+			if width > 0 && height > 0 {
+				rec.state.screenWidth = width
+				rec.state.screenHeight = height
+			}
+			public = s.toPublicSessionLocked(rec)
+			hasPublic = true
+		}
+		s.mu.Unlock()
+		if hasPublic {
+			s.publish(HostEvent{Type: "session.updated", Session: &public})
+		}
+		result["posture"] = posture
+		result["hingeAngle"] = angle
+		if activeDisplay != "" {
+			result["activeDisplay"] = activeDisplay
+		}
+		if activeDisplayID > 0 {
+			result["displayId"] = activeDisplayID
+		}
+		if width > 0 && height > 0 {
+			result["resolution"] = fmt.Sprintf("%d×%d", width, height)
+		}
+		result["outerResolution"] = iPhoneDuoSpec.OuterResolution
+		result["innerResolution"] = iPhoneDuoSpec.InnerResolution
 	}
 	return result, nil
 }
@@ -663,6 +773,31 @@ func (s *SessionManager) GetDeviceSettings(id string) (map[string]any, *ApiError
 	settings, err := s.driver.GetDeviceSettings(state.platform, state.udid, state.deviceID)
 	if err != nil {
 		return nil, NewApiError(502, "DEVICE_SETTINGS_FAILED", err.Message, nil)
+	}
+	if state.foldable || IsFoldableIosDevice(state.templateName) {
+		settings["foldable"] = true
+		if state.posture != "" {
+			settings["posture"] = state.posture
+		}
+		if state.hasHinge {
+			settings["hingeAngle"] = state.hingeAngle
+		}
+		if state.activeDisplay != "" {
+			settings["activeDisplay"] = state.activeDisplay
+		}
+		if state.activeDisplayID > 0 {
+			settings["displayId"] = state.activeDisplayID
+		}
+		if state.outerResolution != "" {
+			settings["outerResolution"] = state.outerResolution
+		} else {
+			settings["outerResolution"] = iPhoneDuoSpec.OuterResolution
+		}
+		if state.innerResolution != "" {
+			settings["innerResolution"] = state.innerResolution
+		} else {
+			settings["innerResolution"] = iPhoneDuoSpec.InnerResolution
+		}
 	}
 	return map[string]any{
 		"ok":        true,

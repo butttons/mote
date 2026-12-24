@@ -492,8 +492,11 @@ export const EntryFooter = <M>(h: Html.H<M>) => {
   )
 }
 
-/** Wide, tablet-shaped devices (iPad, tablets, iPhone Duo): get the tablet frame instead of the phone shape. */
-export const isTabletDeviceName = (name: string): boolean => /\bipad\b|\btablet\b|\bduo\b|\bfold\b/i.test(name)
+/** Foldable phone devices (iPhone Duo): get a foldable frame matching live open/closed posture dimensions. */
+export const isFoldableDeviceName = (name: string): boolean => /\biphone\s+duo\b|\bduo\b|\bfold\b/i.test(name)
+
+/** Wide, tablet-shaped devices (iPad, tablets): get the tablet frame instead of the phone shape. */
+export const isTabletDeviceName = (name: string): boolean => /\bipad\b|\btablet\b/i.test(name)
 
 /** Per-marker timing split: how long `mote` itself took vs idle/agent wait before the step. */
 export interface MarkerTiming {
