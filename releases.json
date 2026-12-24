@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.1.2",
+    "date": "2026-12-24",
+    "capabilities": ["snapshot", "videoWs", "wsInput", "recordings", "logs", "install", "deviceOverrides", "forward"],
+    "highlights": [
+      "Add end-to-end iPhone Duo foldable simulator support: native hinge HID control (`Closed` / `Half` / `Open` + `0–180°` slider), automatic outer (`1398×2034`) and inner (`2853×2007`) display switching, hardware-accelerated 90° CW inner display rotation, and upright touch coordinate mapping.",
+      "Add foldable posture and hinge angle controls to the CLI (`mote device posture`, `--posture`, `--hinge-angle`), MCP (`session_device`), and Web UI (`Device controls` popover + zoom-scaled flush foldable bezel).",
+      "Fix stale `DEVELOPER_DIR` resolution in the daemon and native iOS helpers when Xcode installations are upgraded or removed."
+    ]
+  },
+  {
     "version": "0.1.1",
     "date": "2026-12-24",
     "capabilities": ["snapshot", "videoWs", "wsInput", "recordings", "logs", "install", "deviceOverrides", "forward"],

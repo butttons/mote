@@ -3,7 +3,7 @@ package daemon
 // Wire types shared with the mote web UI and CLI. JSON shapes are the stable
 // daemon API contract.
 
-var DefaultVersion = "0.1.1"
+var DefaultVersion = "0.1.2"
 
 type RecordingResolution string
 
