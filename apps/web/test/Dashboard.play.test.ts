@@ -4,6 +4,7 @@ import { Component, Router } from "effect/ui"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { SimApi } from "../src/api/SimApi.ts"
+import { APP_VERSION } from "../src/changelog.ts"
 import { dashboardLayer, DashboardNoDeps, defaultPinnedDevices, formatDeviceName } from "../src/pages/Dashboard.ts"
 import { AppRoute } from "../src/routes.ts"
 import { device, memorySimApi, recording, session } from "./memorySimApi.ts"
@@ -144,7 +145,7 @@ layer(Env(memorySimApi(seed)), { buildPerTest: true })("Dashboard", (it) => {
       yield* play.expect(
         Locator.inside(Locator.className("page-header-bar"), HtmlLocator.role("button", { name: "New Session" }))
       ).toExist()
-      yield* play.expect(Locator.text("v0.1.1 · GitHub")).toExist()
+      yield* play.expect(Locator.text(`v${APP_VERSION} · GitHub`)).toExist()
     }))
 })
 

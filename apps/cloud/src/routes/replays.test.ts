@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Env } from "@/env";
+import { type Env, SERVICE_VERSION } from "@/env";
 import { createApp } from "@/index";
 import {
   makeReplayServiceTestLayer,
@@ -124,7 +124,7 @@ describe("@mote/cloud", () => {
     expect(await response.json()).toEqual({
       ok: true,
       service: "mote-cloud",
-      version: "0.1.1",
+      version: SERVICE_VERSION,
     });
   });
 

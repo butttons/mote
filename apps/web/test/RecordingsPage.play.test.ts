@@ -4,6 +4,7 @@ import { Component, Router } from "effect/ui"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { SimApi } from "../src/api/SimApi.ts"
+import { APP_VERSION } from "../src/changelog.ts"
 import { RecordingsPageNoDeps, recordingsPageLayer } from "../src/pages/RecordingsPage.ts"
 import { AppRoute } from "../src/routes.ts"
 import { device, health as defaultHealth, memorySimApi, recording, T0 } from "./memorySimApi.ts"
@@ -55,7 +56,7 @@ layer(Env(memorySimApi(seed)), { buildPerTest: true })("RecordingsPage", (it) =>
       yield* play.expect(Locator.text("Expires in 5d")).toExist()
       yield* play.expect(Locator.text("Never expires")).toExist()
       yield* play.expect(Locator.text("Gemini")).toExist()
-      yield* play.expect(Locator.text("v0.1.1 · GitHub")).toExist()
+      yield* play.expect(Locator.text(`v${APP_VERSION} · GitHub`)).toExist()
       yield* play.expect(
         Locator.inside(Locator.className("page-header-bar"), HtmlLocator.role("heading", { name: "Recordings" }))
       ).toExist()
