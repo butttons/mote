@@ -57,7 +57,7 @@ func TestParityRegistryMatchesSurfaces(t *testing.T) {
 	// explicitly host/meta commands that are not daemon capabilities.
 	meta := map[string]bool{
 		"doctor": true, "host": true, "daemon": true, "attach": true, "detach": true, "mcp": true,
-		"skill": true, "telemetry": true, "update": true, "upgrade": true, "self-update": true,
+		"guide": true, "skill": true, "telemetry": true, "update": true, "upgrade": true, "self-update": true,
 		"share": true, "inspect": true, "press": true, "click": true, "unlock": true, "lock": true,
 		"location": true, "appearance": true, "back": true, "home": true,
 	}

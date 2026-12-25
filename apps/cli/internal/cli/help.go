@@ -36,9 +36,9 @@ var commandHelpEntries = map[string]commandHelp{
 		ex:    []string{`mote type "hello@example.com"`},
 	},
 	"snapshot": {
-		usage: "mote snapshot [sessionId] [--role button] [--text-contains <text>] [--id <identifier>] [--max-nodes N] [--in-viewport] [--json] [--format toon|json|human]",
-		desc:  "Capture the live accessibility tree with @e1..@eN refs. Query flags return only matching elements (refs stay valid); JSON output includes totalElements and truncated (true when the reader hit its node cap).",
-		ex:    []string{`mote snapshot`, `mote snapshot sess_abc --json`},
+		usage: "mote snapshot [sessionId] [--role button] [--text-contains <text>] [--id <identifier>] [--max-nodes N] [--in-viewport] [--full] [--json] [--format toon|json|human]",
+		desc:  "Capture the live accessibility tree with @e1..@eN refs. Text/TOON output is capped at 120 elements by default; pass --full or --max-nodes N for more. JSON output includes totalElements and truncated.",
+		ex:    []string{`mote snapshot`, `mote snapshot sess_abc --full`, `mote snapshot sess_abc --json`},
 	},
 	"wait": {
 		usage: "mote wait [sessionId] <idle | text \"...\" | absent \"...\" | selector> [--timeout <ms>] [--exact] [--json]",
@@ -145,9 +145,9 @@ var commandHelpEntries = map[string]commandHelp{
 		ex:    []string{`mote prune --dry-run`, `mote prune --builds --older-than 7d`, `mote prune --all --host mac-mini`},
 	},
 	"logs": {
-		usage: "mote logs [sessionId] [--lines N] [--app <pkg>] [--tag <tag>] [--grep <substr>] [--json]",
-		desc:  "Print recent device logs for a session as plain text lines (or JSON with --json; default 200 lines, max 500).",
-		ex:    []string{`mote logs sess_abc --lines 100`, `mote logs sess_abc --tag ReactNativeJS --grep Error`},
+		usage: "mote logs [sessionId] [--lines N] [--app <pkg>] [--tag <tag>] [--grep <substr>] [--full] [--json]",
+		desc:  "Print recent device logs for a session as plain text lines (capped to the last 100 lines by default unless --lines N or --full is passed; --json returns all filtered lines).",
+		ex:    []string{`mote logs sess_abc --lines 100`, `mote logs sess_abc --tag ReactNativeJS --grep Error`, `mote logs sess_abc --full`},
 	},
 	"apps": {
 		usage: "mote apps [sessionId] [--json]",
@@ -373,7 +373,15 @@ var commandHelpEntries = map[string]commandHelp{
 			`mote host add https://sim.example.com --name mac-mini --token "$MOTE_AUTH_TOKEN"`,
 		},
 	},
-	"skill": {usage: "mote skill [topic | --list]", desc: "Print the embedded SKILL.md or a reference topic for AI coding agents (MCP clients should prefer mote://guide)."},
+	"guide": {
+		usage: "mote guide [topic | list | --list]",
+		desc:  "Print the embedded SKILL.md or a reference topic for AI coding agents (MCP clients should prefer mote://guide). Alias: skill.",
+		ex:    []string{`mote guide`, `mote guide list`, `mote guide agent-loop`},
+	},
+	"skill": {
+		usage: "mote skill [topic | list | --list]",
+		desc:  "Alias for mote guide.",
+	},
 	"telemetry": {
 		usage: "mote telemetry [status|on|off]",
 		desc:  "Show or change anonymous usage and crash telemetry settings.",
@@ -405,7 +413,7 @@ var commandHelpEntries = map[string]commandHelp{
 }
 
 func commandHelpText(command string) string {
-	if command == "skill" {
+	if command == "guide" || command == "skill" {
 		return skillHelpText()
 	}
 	if entry, ok := commandHelpEntries[command]; ok {

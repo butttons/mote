@@ -12,7 +12,7 @@ import (
 	"github.com/butttons/mote/apps/cli/internal/telemetry"
 )
 
-var cliVersion = "0.1.2"
+var cliVersion = "0.1.3"
 
 const usageText = `mote — self-hosted iOS Simulator & Android Emulator farm (Go CLI)
 
@@ -97,7 +97,7 @@ Host & Admin:
   mote daemon|up [--port <port>] [--host <host>] [--token <token>]
   mote doctor [--fix] [--json] [--format toon|json|human]
   mote mcp [--no-ws]
-  mote skill [topic | --list]
+  mote guide [topic | list | --list]   (alias: skill)
   mote telemetry [status|on|off]
   mote update|upgrade|self-update [--check] [--version <vX.Y.Z>] [--force] [--json]
   mote --version
@@ -203,7 +203,7 @@ func run(argv []string, getenv func(string) string, stdout, stderr io.Writer) in
 		return runDevice(withPositionals(args, rest), getenv, stdout, stderr)
 	case "web":
 		return runWeb(withPositionals(args, rest), getenv, stdout, stderr)
-	case "skill":
+	case "guide", "skill":
 		return runSkill(withPositionals(args, rest), stdout, stderr)
 	case "telemetry":
 		return runTelemetry(rest, getenv, stdout, stderr)
@@ -277,7 +277,7 @@ func run(argv []string, getenv func(string) string, stdout, stderr io.Writer) in
 		return runAttach(withPositionals(args, rest), getenv, stdout, stderr)
 	case "host":
 		if len(rest) == 0 {
-			return fail(stderr, "host subcommand is required. Try: mote host init|start|pair|add|list|recover|restart")
+			return fail(stderr, "host subcommand is required. Try: mote host init|start|pair|add|list|recover|restart\nRun: mote guide host-and-mcp")
 		}
 		subcommand := rest[0]
 		subArgs := withPositionals(args, rest[1:])
@@ -297,10 +297,10 @@ func run(argv []string, getenv func(string) string, stdout, stderr io.Writer) in
 		case "restart":
 			return runHostRestart(subArgs, getenv, stdout, stderr)
 		default:
-			return fail(stderr, "unknown host subcommand %q. Try: mote host init|start|pair|add|list|recover|restart", subcommand)
+			return fail(stderr, "unknown host subcommand %q. Try: mote host init|start|pair|add|list|recover|restart\nRun: mote guide host-and-mcp", subcommand)
 		}
 	default:
-		fmt.Fprintf(stderr, "Error: unknown command %q.\n\n%s\n", command, usageText)
+		fmt.Fprintf(stderr, "Error: unknown command %q.\nRun: mote guide list\n\n%s\n", command, usageText)
 		return 1
 	}
 }
@@ -334,7 +334,7 @@ func runTelemetry(rest []string, getenv func(string) string, stdout, stderr io.W
 		fmt.Fprintln(stdout, "Telemetry: disabled")
 		return client.ExitOK
 	default:
-		return fail(stderr, "unknown telemetry subcommand %q. Try: mote telemetry status|on|off", subcommand)
+		return fail(stderr, "unknown telemetry subcommand %q. Try: mote telemetry status|on|off\nRun: mote telemetry --help", subcommand)
 	}
 }
 

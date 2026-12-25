@@ -14,7 +14,7 @@ import (
 	"strings"
 )
 
-var mcpServerVersion = "0.1.2"
+var mcpServerVersion = "0.1.3"
 
 const (
 	mcpLatestProtocolVersion = "2025-11-25"

@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.1.3",
+    "date": "2026-12-25",
+    "capabilities": ["snapshot", "videoWs", "wsInput", "recordings", "logs", "install", "deviceOverrides", "forward"],
+    "highlights": [
+      "Promote `mote guide [topic | list]` as the canonical offline agent guide (aliasing `mote skill` with zero duplication).",
+      "Bound `mote logs` (100 lines) and `mote snapshot` (120 elements) by default with `--full` override to protect agent context windows.",
+      "Add compact piped output for `mote apps` and self-teaching `Run:` error hints across CLI commands."
+    ]
+  },
+  {
     "version": "0.1.2",
     "date": "2026-12-24",
     "capabilities": ["snapshot", "videoWs", "wsInput", "recordings", "logs", "install", "deviceOverrides", "forward"],

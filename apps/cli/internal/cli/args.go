@@ -41,6 +41,7 @@ var booleanFlagNames = map[string]bool{
 	"visual":                 true,
 	"mask-status-bar":        true,
 	"errors":                 true,
+	"full":                   true,
 	"logs":                   true,
 	"launch":                 true,
 	"fix":                    true,

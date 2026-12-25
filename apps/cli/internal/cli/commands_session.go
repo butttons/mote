@@ -350,7 +350,7 @@ func runSnapshot(args ParsedArgs, getenv func(string) string, stdout, stderr io.
 	explicit := ""
 	if len(args.Positionals) > 0 {
 		if args.Positionals[0] == "" {
-			return fail(stderr, "session id is required. Usage: mote snapshot [sessionId] [--json]")
+			return fail(stderr, "session id is required. Usage: mote snapshot [sessionId] [--full] [--json]\nRun: mote status")
 		}
 		explicit = args.Positionals[0]
 	}
@@ -394,11 +394,19 @@ func runSnapshot(args ParsedArgs, getenv func(string) string, stdout, stderr io.
 	if err := json.Unmarshal(raw, &snapshot); err != nil {
 		return fail(stderr, "invalid snapshot response: %v", err)
 	}
+	_, explicitMaxNodes := args.stringFlag("max-nodes")
+	omitted := 0
+	if !args.boolFlag("full") && !args.truthyFlag("all") && !explicitMaxNodes {
+		snapshot, omitted = boundSnapshotElements(snapshot, defaultSnapshotMaxOutput)
+	}
 	if outputFormat == formatToon {
 		fmt.Fprintln(stdout, formatSnapshotToon(snapshot))
-		return 0
+	} else {
+		fmt.Fprintln(stdout, formatSnapshot(snapshot))
 	}
-	fmt.Fprintln(stdout, formatSnapshot(snapshot))
+	if omitted > 0 {
+		fmt.Fprintf(stdout, "... (%d elements omitted; pass --full for all)\n", omitted)
+	}
 	return 0
 }
 

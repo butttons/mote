@@ -60,6 +60,73 @@ func filterCLILogLines(lines []string, app, tag, grep string) []string {
 	return out
 }
 
+const (
+	defaultLogsTailLines     = 100
+	defaultSnapshotMaxOutput = 120
+)
+
+// boundLogLines keeps the most recent limit lines when len(lines) > limit,
+// returning the kept slice and the number of omitted lines.
+func boundLogLines(lines []string, limit int) ([]string, int) {
+	if limit <= 0 || len(lines) <= limit {
+		return lines, 0
+	}
+	omitted := len(lines) - limit
+	return lines[omitted:], omitted
+}
+
+// boundSnapshotElements caps snapshot elements for non-JSON output while
+// leaving the original slice untouched.
+func boundSnapshotElements(snapshot client.Snapshot, limit int) (client.Snapshot, int) {
+	if limit <= 0 || len(snapshot.Elements) <= limit {
+		return snapshot, 0
+	}
+	omitted := len(snapshot.Elements) - limit
+	bounded := snapshot
+	bounded.Elements = snapshot.Elements[:limit]
+	return bounded, omitted
+}
+
+func formatAppsCompact(raw []byte) (string, bool) {
+	var doc struct {
+		Apps []struct {
+			ID      string `json:"id"`
+			Name    string `json:"name"`
+			Version string `json:"version"`
+		} `json:"apps"`
+	}
+	if err := json.Unmarshal(raw, &doc); err == nil && doc.Apps != nil {
+		if len(doc.Apps) == 0 {
+			return "apps: 0", true
+		}
+		lines := make([]string, 0, len(doc.Apps)+1)
+		lines = append(lines, fmt.Sprintf("apps[%d]{id,name,version}:", len(doc.Apps)))
+		for _, app := range doc.Apps {
+			lines = append(lines, "  "+strings.Join([]string{
+				toonTableField(app.ID),
+				toonTableField(app.Name),
+				toonTableField(app.Version),
+			}, ","))
+		}
+		return strings.Join(lines, "\n"), true
+	}
+	var strDoc struct {
+		Apps []string `json:"apps"`
+	}
+	if err := json.Unmarshal(raw, &strDoc); err == nil && strDoc.Apps != nil {
+		if len(strDoc.Apps) == 0 {
+			return "apps: 0", true
+		}
+		lines := make([]string, 0, len(strDoc.Apps)+1)
+		lines = append(lines, fmt.Sprintf("apps[%d]:", len(strDoc.Apps)))
+		for _, app := range strDoc.Apps {
+			lines = append(lines, "  "+app)
+		}
+		return strings.Join(lines, "\n"), true
+	}
+	return "", false
+}
+
 // runSessionGet implements the read-only session commands (logs, apps, vitals).
 // suffix is the /api/sessions/:id/<suffix>.
 func runSessionGet(name, suffix string, args ParsedArgs, getenv func(string) string, stdout, stderr io.Writer) int {
@@ -72,9 +139,11 @@ func runSessionGet(name, suffix string, args ParsedArgs, getenv func(string) str
 		return client.FailError(stderr, resolveErr)
 	}
 	var appFilter, tagFilter, grepFilter string
+	explicitLines := false
 	if name == "logs" {
 		query := url.Values{}
 		if lines, ok := args.stringFlag("lines"); ok && strings.TrimSpace(lines) != "" {
+			explicitLines = true
 			query.Set("lines", strings.TrimSpace(lines))
 		}
 		if app, ok := args.stringFlag("app"); ok && strings.TrimSpace(app) != "" {
@@ -124,10 +193,30 @@ func runSessionGet(name, suffix string, args ParsedArgs, getenv func(string) str
 				}
 				return client.ExitOK
 			}
-			for _, line := range filtered {
+			kept := filtered
+			omitted := 0
+			if !args.boolFlag("full") && !explicitLines {
+				kept, omitted = boundLogLines(filtered, defaultLogsTailLines)
+			}
+			for _, line := range kept {
 				fmt.Fprintln(stdout, line)
 			}
+			if omitted > 0 {
+				fmt.Fprintf(stdout, "... (%d lines omitted; pass --full for all)\n", omitted)
+			}
 			return client.ExitOK
+		}
+	}
+	if name == "apps" {
+		outputFormat, formatErr := resolveOutputFormat(args, defaultOutputFormat(stdout, true))
+		if formatErr != nil {
+			return fail(stderr, "%v", formatErr)
+		}
+		if outputFormat == formatToon || outputFormat == formatHuman {
+			if compact, ok := formatAppsCompact(raw); ok {
+				fmt.Fprintln(stdout, compact)
+				return client.ExitOK
+			}
 		}
 	}
 	client.PrintJSON(stdout, raw)

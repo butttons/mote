@@ -462,7 +462,7 @@ func runLease(args ParsedArgs, getenv func(string) string, stdout, stderr io.Wri
 	platformFlag, _ := args.stringFlag("platform")
 	platform := strings.ToLower(strings.TrimSpace(platformFlag))
 	if platform != "ios" && platform != "android" {
-		return fail(stderr, "--platform <ios|android> is required.")
+		return fail(stderr, "--platform <ios|android> is required.\nRun: mote guide agent-loop")
 	}
 
 	var device string
@@ -628,7 +628,7 @@ func runLease(args ParsedArgs, getenv func(string) string, stdout, stderr io.Wri
 	if err != nil {
 		var apiErr *client.APIRequestError
 		if errors.As(err, &apiErr) && apiErr.Code == "DEVICE_AMBIGUOUS" {
-			fmt.Fprintf(stderr, "Error: %v\n%s", err, formatAmbiguousCandidates(apiErr.Details))
+			fmt.Fprintf(stderr, "Error: %v\n%sRun: mote lease --platform %s --device \"<id>\"\n", err, formatAmbiguousCandidates(apiErr.Details), platform)
 			return client.ExitError
 		}
 		return client.FailError(stderr, err)

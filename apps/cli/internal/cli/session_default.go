@@ -56,15 +56,15 @@ func resolveSessionForCommand(explicit string, getenv func(string) string) (stri
 	}
 	if reachable == 0 {
 		if lastErr != nil {
-			return "", lastErr
+			return "", fmt.Errorf("%w\nRun: mote doctor", lastErr)
 		}
-		return "", fmt.Errorf("No active sessions found and no hosts are reachable.")
+		return "", fmt.Errorf("No active sessions found and no hosts are reachable.\nRun: mote doctor")
 	}
 	if len(active) == 1 {
 		return active[0].ID, nil
 	}
 	if len(active) == 0 {
-		return "", fmt.Errorf(`No active sessions found. Lease one with "mote lease --platform ios" or pass <sessionId> / set MOTE_SESSION.`)
+		return "", fmt.Errorf("No active sessions found. Pass <sessionId> or set MOTE_SESSION.\nRun: mote lease --platform ios\nRun: mote guide agent-loop")
 	}
 	labels := make([]string, 0, len(active))
 	for _, session := range active {
@@ -74,5 +74,5 @@ func resolveSessionForCommand(explicit string, getenv func(string) string) (stri
 		}
 		labels = append(labels, label)
 	}
-	return "", fmt.Errorf("Multiple active sessions found: %s. Pass <sessionId> or set MOTE_SESSION.", strings.Join(labels, ", "))
+	return "", fmt.Errorf("Multiple active sessions found: %s. Pass <sessionId> or set MOTE_SESSION.\nRun: mote status", strings.Join(labels, ", "))
 }
