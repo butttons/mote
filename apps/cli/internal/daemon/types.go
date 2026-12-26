@@ -194,6 +194,9 @@ type HostConfig struct {
 	WarmPoolDevices        []string               `json:"warmPoolDevices"`
 	PinnedDevices          []string               `json:"pinnedDevices"`
 	DeviceLabels           map[string]string      `json:"deviceLabels"`
+	IosSlimMode            string                 `json:"iosSlimMode"`
+	IosSlimExcept          []string               `json:"iosSlimExcept"`
+	IosSlimKeep            []string               `json:"iosSlimKeep"`
 	RecordingStorage       RecordingStorageConfig `json:"recordingStorage"`
 	CloudURL               string                 `json:"cloudUrl,omitempty"`
 	HasCloudToken          bool                   `json:"hasCloudToken,omitempty"`

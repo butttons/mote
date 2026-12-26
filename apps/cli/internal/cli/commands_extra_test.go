@@ -303,7 +303,7 @@ func TestDoctorReport(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
 		t.Fatalf("invalid doctor json: %v\n%s", err, stdout)
 	}
-	if !report.OK || report.Summary.Total != 15 || report.Summary.Passed != 15 {
+	if !report.OK || report.Summary.Total != 16 || report.Summary.Passed != 16 {
 		t.Fatalf("doctor report = %#v", report)
 	}
 	ids := make([]string, 0, len(report.Checks))
@@ -311,7 +311,7 @@ func TestDoctorReport(t *testing.T) {
 		ids = append(ids, check.ID)
 	}
 	expectedIDs := []string{
-		"xcrun-simctl", "adb", "ffmpeg", "swiftc", "clang", "cloudflared", "ngrok", "tailscale",
+		"xcrun-simctl", "ios-dyld-cache", "adb", "ffmpeg", "swiftc", "clang", "cloudflared", "ngrok", "tailscale",
 		"screen-recording", "accessibility", "config", "hosts", "daemon", "storage", "telemetry",
 	}
 	if strings.Join(ids, ",") != strings.Join(expectedIDs, ",") {

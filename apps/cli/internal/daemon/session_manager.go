@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/butttons/mote/apps/cli/internal/daemon/simslim"
 )
 
 const (
@@ -1132,6 +1134,17 @@ func (s *SessionManager) CreateSession(raw any) (*Session, *ApiError) {
 		s.publish(HostEvent{Type: "activity", Entry: &createdEntry})
 		s.publish(HostEvent{Type: "activity", Entry: &startedEntry})
 
+		warmUDID := info.UDID
+		if platform == "ios" && warmUDID == "" {
+			warmUDID = info.DeviceID
+		}
+		warmSerial := info.Serial
+		if platform == "android" && warmSerial == "" {
+			warmSerial = info.DeviceID
+		}
+		// Start native driver warmup immediately so ios-driver/MoteDriver
+		// connects in parallel with InspectAppState and refreshScreenSize.
+		s.driver.StartDriverWarmup(platform, warmUDID, warmSerial)
 		if platform == "ios" {
 			go s.refreshScreenSize(id)
 		}
@@ -1142,28 +1155,8 @@ func (s *SessionManager) CreateSession(raw any) (*Session, *ApiError) {
 			if appState, stateErr := s.driver.InspectAppState(InspectAppStateParams{
 				Platform: platform,
 				DeviceID: info.DeviceID,
-				UDID: func() string {
-					if platform == "ios" {
-						return func() string {
-							if info.UDID != "" {
-								return info.UDID
-							}
-							return info.DeviceID
-						}()
-					}
-					return ""
-				}(),
-				Serial: func() string {
-					if platform == "android" {
-						return func() string {
-							if info.Serial != "" {
-								return info.Serial
-							}
-							return info.DeviceID
-						}()
-					}
-					return ""
-				}(),
+				UDID:     warmUDID,
+				Serial:   warmSerial,
 			}); stateErr == nil {
 				if appState.HasForegroundApp || appState.HasInstalledApps || len(appState.AppCatalog) > 0 {
 					s.mu.Lock()
@@ -1204,15 +1197,6 @@ func (s *SessionManager) CreateSession(raw any) (*Session, *ApiError) {
 			}
 			s.mu.Unlock()
 		}
-		warmUDID := info.UDID
-		if platform == "ios" && warmUDID == "" {
-			warmUDID = info.DeviceID
-		}
-		warmSerial := info.Serial
-		if platform == "android" && warmSerial == "" {
-			warmSerial = info.DeviceID
-		}
-		s.driver.StartDriverWarmup(platform, warmUDID, warmSerial)
 		return &publicSession, nil
 	}
 	if asyncStart {
@@ -3232,4 +3216,34 @@ func (s *SessionManager) refreshScreenSize(id string) {
 		}
 		time.Sleep(time.Second)
 	}
+}
+
+// ToggleSessionServices enables or disables background service categories or
+// daemon labels live on a booted iOS session without rebooting.
+func (s *SessionManager) ToggleSessionServices(ctx context.Context, id string, services []string, enable bool) (simslim.ServicesOutput, *ApiError) {
+	s.mu.Lock()
+	record := s.records[id]
+	if record == nil {
+		s.mu.Unlock()
+		return simslim.ServicesOutput{}, NewApiError(404, "SESSION_NOT_FOUND", "Session not found.", nil)
+	}
+	platform, status, udid := record.state.platform, record.state.status, record.state.udid
+	if udid == "" {
+		udid = record.state.deviceID
+	}
+	s.mu.Unlock()
+	if platform != "ios" {
+		return simslim.ServicesOutput{}, NewApiError(400, "UNSUPPORTED_PLATFORM", "Live service toggling is only supported on iOS simulators.", nil)
+	}
+	if status != "running" && status != "idle" {
+		return simslim.ServicesOutput{}, NewApiError(409, "SESSION_NOT_RUNNING", "Session is not running.", nil)
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	out, apiErr := s.driver.ToggleIosServices(ctx, udid, services, enable)
+	if apiErr != nil {
+		return out, apiErr
+	}
+	return out, nil
 }

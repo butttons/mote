@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/butttons/mote/apps/cli/internal/daemon"
+	"github.com/butttons/mote/apps/cli/internal/daemon/simslim"
 	"github.com/butttons/mote/apps/cli/internal/telemetry"
 )
 
@@ -626,6 +627,65 @@ func checkRecordingStorage(getenv func(string) string, configDir string) doctorC
 	return base
 }
 
+// probeIosDyldCache and probeSharedCacheUnshared are swapped in tests.
+var (
+	probeIosDyldCache        = simslim.CheckAllRuntimesDyldCache
+	probeSharedCacheUnshared = simslim.ProbeAnyBootedSharedCacheUnshared
+)
+
+func checkIosDyldCache(remoteClient bool) doctorCheck {
+	base := doctorCheck{
+		ID:       "ios-dyld-cache",
+		Name:     "iOS dyld shared cache",
+		Required: false,
+		OK:       true,
+	}
+	if doctorGOOS != "darwin" {
+		base.Detail = "skipped (macOS only)"
+		return base
+	}
+	if remoteClient {
+		base.Detail = "skipped (remote client)"
+		return base
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	statuses, err := probeIosDyldCache(ctx)
+	if err != nil {
+		base.Detail = "unavailable (" + shorten(err.Error(), 120) + ")"
+		return base
+	}
+	if len(statuses) == 0 {
+		base.Detail = "no iOS runtimes installed"
+		return base
+	}
+	var missingNames []string
+	var fixCmds []string
+	for _, st := range statuses {
+		if st.Missing {
+			missingNames = append(missingNames, st.Name)
+			if st.UpdateCommand != "" {
+				fixCmds = append(fixCmds, st.UpdateCommand)
+			}
+		}
+	}
+	if len(missingNames) > 0 {
+		base.OK = false
+		base.Detail = fmt.Sprintf("missing dyld shared cache for %s (adds ~8–9 GB RAM per booted simulator)", strings.Join(missingNames, ", "))
+		base.Hint = strings.Join(fixCmds, " && ")
+		return base
+	}
+	checked, unshared, dirtyBytes := probeSharedCacheUnshared(ctx)
+	if checked && unshared {
+		base.OK = false
+		base.Detail = fmt.Sprintf("dyld shared cache present for %d runtime(s), but host is not sharing __DATA_CONST across simulator processes (sharingd dirty %.1f MB; known macOS 27.2.x issue)", len(statuses), float64(dirtyBytes)/(1024*1024))
+		base.Hint = "Update macOS (e.g. macOS 27.3+) to restore cross-process dyld cache sharing"
+		return base
+	}
+	base.Detail = fmt.Sprintf("present for %d iOS runtime(s)", len(statuses))
+	return base
+}
+
 func collectDoctorReport(getenv func(string) string, remoteClient bool) doctorReport {
 	configDir := client.ConfigDirFor(getenv)
 	adbBin := findAndroidExecutable("adb", getenv)
@@ -661,6 +721,7 @@ func collectDoctorReport(getenv func(string) string, remoteClient bool) doctorRe
 
 	checks := []doctorCheck{
 		checkXcrunSimctl(getenv, remoteClient),
+		checkIosDyldCache(remoteClient),
 		adbCheck,
 		ffmpegCheck,
 		checkMacTool(getenv, "swiftc", "swiftc", swiftcBin, []string{"--version"}, "xcode-select --install", remoteClient),

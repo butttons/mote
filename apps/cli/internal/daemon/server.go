@@ -1443,6 +1443,33 @@ func (s *daemonServer) handleAPI(w http.ResponseWriter, r *http.Request, method 
 					writeJSONResponse(w, 200, result, s.cors)
 					return
 				}
+			case "services":
+				if method == "POST" {
+					body, apiErr := readJSONBody(r, maxJSONBodyBytes)
+					if apiErr != nil {
+						writeAPIError(w, apiErr, s.cors)
+						return
+					}
+					bodyMap, _ := body.(map[string]any)
+					action, _ := bodyMap["action"].(string)
+					action = strings.ToLower(strings.TrimSpace(action))
+					if action != "enable" && action != "disable" {
+						writeAPIError(w, NewApiError(400, "INVALID_REQUEST", `"action" must be "enable" or "disable".`, nil), s.cors)
+						return
+					}
+					services, ok := stringSliceValue(bodyMap["services"])
+					if !ok || len(services) == 0 {
+						writeAPIError(w, NewApiError(400, "INVALID_REQUEST", `"services" must be a non-empty array of category IDs or daemon labels.`, nil), s.cors)
+						return
+					}
+					result, execErr := s.manager.ToggleSessionServices(r.Context(), sessionID, services, action == "enable")
+					if execErr != nil {
+						writeAPIError(w, execErr, s.cors)
+						return
+					}
+					writeJSONResponse(w, 200, result, s.cors)
+					return
+				}
 			case "push":
 				if method == "POST" {
 					body, apiErr := readJSONBody(r, maxJSONBodyBytes)

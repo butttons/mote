@@ -7,7 +7,7 @@
 | Part | Path | Responsibility |
 |---|---|---|
 | **CLI / Daemon** | `apps/cli` | Single zero-dep Go binary (CLI + embedded MCP + HTTP/WS daemon): CLI (`host init|start|add|list`, `daemon`/`up`, `attach`/`detach`, `lease`, `ensure`, `forward`, `status`, `stop`, `screenshot`, `recordings`, `share`, `logs`, `vitals`, `lock`/`unlock`, `wait idle`, `clear-data`, `appearance`, `location`, `push`, `batch`, `skill`), embedded HTTP/WS daemon (simulator pool, sessions, reverse TCP tunnel mux, H.264/MJPEG streaming, logs, artifacts, recordings with `markers.json` + `logs.ndjson`, auto-screenshots), and embedded stdio MCP server (`mote mcp`) |
-| **Drivers** | `apps/cli/internal/daemon/native/` | Embedded (`//go:embed`) native platform shims (Obj-C/Swift for iOS CoreSimulator/CoreDevice — `ios-ax-tree.m`, `ios-hid-input.m` including `dtuhidd` keyboard transport, `ios-screenshot.m`, `ios-video-stream.m`), compiled once on first run into `~/.cache/mote/native/<sha256>`; Android uses `adb`/`emulator`/`uiautomator` |
+| **Drivers** | `apps/cli/internal/daemon/native/` + `simslim/` | Embedded (`//go:embed`) native platform shims (Obj-C/Swift for iOS CoreSimulator/CoreDevice — `ios-ax-tree.m`, `ios-hid-input.m` including `dtuhidd` keyboard transport, `ios-screenshot.m`, `ios-video-stream.m`) and native iOS simulator slimming (`simslim` — pre-boot `disabled.plist`, `libauto.dylib` on-demand services, post-clone symlink/cache hygiene, `dyld` shared cache diagnostics), compiled once on first run into `~/.cache/mote/native/<sha256>`; Android uses `adb`/`emulator`/`uiautomator` |
 | **Web** | `apps/web` | Static Vite live viewer & replay player UI: landing page at `/`, viewer dashboard at `/app` + `/app/:domain/sessions/:id`, recordings gallery/player; deployed as static Cloudflare Worker `mote` at `https://mote.now` (no custom Worker JS) |
 ## System Overview
 
@@ -59,7 +59,7 @@ The embedded Go daemon serves the native device stack directly (no Node runtime,
 }
 ```
 
-- `GET /api/config` returns persisted host settings (`maxSessions`, `recordingRetentionDays`, `recordByDefault`, `forwardEnabled`, `defaultIdleTimeoutSec`, `warmPoolSize`, `warmPoolDevices`, `pinnedDevices`, `deviceLabels`, etc.). `PATCH /api/config` accepts a partial update, clamps `maxSessions` to 1–16, treats `recordingRetentionDays: 0` as keep-forever, updates runtime capacity, and saves to `~/.config/mote/config.json`.
+- `GET /api/config` returns persisted host settings (`maxSessions`, `recordingRetentionDays`, `recordByDefault`, `forwardEnabled`, `defaultIdleTimeoutSec`, `warmPoolSize`, `warmPoolDevices`, `pinnedDevices`, `deviceLabels`, `iosSlimMode`, `iosSlimExcept`, `iosSlimKeep`, etc.). `PATCH /api/config` accepts a partial update, clamps `maxSessions` to 1–16, validates `iosSlimMode` (`"off"` | `"slim"` | `"auto"`, default `"slim"`), treats `recordingRetentionDays: 0` as keep-forever, updates runtime capacity, and saves to `~/.config/mote/config.json`.
 - `GET /api/sessions/:id/forward` upgrades to a multiplexed binary WebSocket reverse tunnel (`apps/cli/internal/forward/`) so remote simulators/emulators reach developer-local `127.0.0.1:<port>` with zero LAN/VPN (`forwardEnabled: false` / `MOTE_FORWARD_ENABLED=0` returns `403 FORWARD_DISABLED`).
 - `PATCH /api/sessions/:id` accepts `{ "name": "..." }`, trims it, rejects empty names, and publishes `session.updated`.
 - The viewer reads this metadata to negotiate features: missing `videoWs` auto-falls back to MJPEG without an error, missing `logs` shows a muted update notice, and missing `config`/`renameSession` hides edit controls.
@@ -74,7 +74,7 @@ The embedded Go daemon serves the native device stack directly (no Node runtime,
 
 ## Parallel Sessions
 
-- **iOS:** Maintain a clean base template simulator (e.g. `iPhone 17 Pro`). On `lease`, run `xcrun simctl clone` (~2s) to create an isolated instance named `mote-<sessionId>` with its own UDID and app container; on `stop` or idle timeout, `shutdown` and `delete`.
+- **iOS:** Maintain a clean base template simulator (e.g. `iPhone 17 Pro`). On `lease`, run `xcrun simctl clone` to create an isolated instance named `mote-<sessionId>` with its own UDID and app container, sanitize copied transient caches and rebase any source-UDID symlinks/plists, apply pre-boot slimming (`iosSlimMode`: `"slim"` disables ~120 non-essential background daemons via atomic host-side `disabled.plist`, cutting idle RAM by ~65% and cold boot by ~38%; `"auto"` wraps them with embedded `libauto.dylib` so services start on demand when an app asks; `"off"` boots stock), and boot. On `stop` or idle timeout, `shutdown` and `delete`. Live background service toggling is also available via `POST /api/sessions/:id/services`.
 - **Android:** Boot an AVD with `-read-only` (or assign from a small pre-created AVD pool) so concurrent instances run on separate serials (`emulator-5554`, `emulator-5556`, …) without state collision.
 - **Client isolation:** Each agent leases its own isolated session ID and targets its leased device UDID/serial. iOS logical-point scaling maps normalized viewer input to device logical points.
 

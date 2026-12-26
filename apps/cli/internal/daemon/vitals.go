@@ -43,9 +43,11 @@ func vitalsMetadataForPlatform(platform string) VitalsMetadata {
 
 // VitalsSample is one CPU/memory reading for a session's simulator or emulator.
 type VitalsSample struct {
-	T        int64   `json:"t"`
-	CPU      float64 `json:"cpu"`      // percent of one core, summed over the device's processes
-	MemBytes int64   `json:"memBytes"` // memory of the measured process(es)
+	T            int64   `json:"t"`
+	CPU          float64 `json:"cpu"`      // percent of one core, summed over the device's processes
+	MemBytes     int64   `json:"memBytes"` // memory of the measured process(es)
+	SimMemBytes  int64   `json:"simMemBytes,omitempty"`  // whole-simulator phys_footprint (iOS)
+	SimProcesses int     `json:"simProcesses,omitempty"` // process count under launchd_sim (iOS)
 	// App names the iOS app the reading belongs to (bundle id, or "SpringBoard" on the home screen).
 	App string `json:"app,omitempty"`
 }
@@ -303,7 +305,11 @@ func (s *SessionManager) SessionVitals(id string) ([]VitalsSample, *ApiError) {
 			procs := parsePs(string(out))
 			if cpu, rss, pids, ok := deviceUsage(procs, platform, udid, serial); ok {
 				app := ""
+				simProcesses := 0
+				var simMem int64
 				if platform == "ios" {
+					simProcesses = len(pids)
+					simMem = sessionVitals.memoryFor(id+"|__sim__", pids, rss, now)
 					// Measure the app on the iPhone's screen, not the whole simulator (mostly Mac-side work).
 					pid, label, found := iosForegroundProcess(procs, pids)
 					if !found {
@@ -331,7 +337,7 @@ func (s *SessionManager) SessionVitals(id string) ([]VitalsSample, *ApiError) {
 				}
 				cpu = sessionVitals.cpuPercent(key, sumCpuSec(procs, pids), cpu, now)
 				mem := sessionVitals.memoryFor(key, pids, rss, now)
-				hist = append(hist, VitalsSample{T: now, CPU: cpu, MemBytes: mem, App: app})
+				hist = append(hist, VitalsSample{T: now, CPU: cpu, MemBytes: mem, SimMemBytes: simMem, SimProcesses: simProcesses, App: app})
 				if len(hist) > vitalsMaxSamples {
 					hist = hist[len(hist)-vitalsMaxSamples:]
 				}

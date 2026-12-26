@@ -38,6 +38,7 @@ mote stop "$SESSION_ID"                          # finalizes recording; detach l
 - **Never poll `mote find` in a loop** to probe for optional alerts or buttons — it wastes round trips and floods the Activity timeline with `0 matched` events. Use `autoDismissAlerts: true` or take one `mote snapshot`.
 - **Always pass `--settle` and never reuse stale `@ref`s** — mutations invalidate refs. Prefer `@ref`s or semantic selectors (`label=...`, `id=...`, `role=...`) over pixel coordinates.
 - **Always stop sessions (`mote stop` / `trap cleanup EXIT`)** — never rely on `idleTimeoutSec` reaping. Verify with `mote status`.
-- **`mote attach` for local Metro vs `mote lease` for QA/PR runs** — `attach` hooks into an already-booted local simulator and `detach` leaves it running; `lease` creates an isolated clone from the warm pool.
+- **`mote attach` for local Metro vs `mote lease` for QA/PR runs** — `attach` hooks into an already-booted local simulator and `detach` leaves it running; `lease` creates an isolated slimmed clone (`iosSlimMode`: `slim` default, `auto` on-demand, `off` stock; configurable via `PATCH /api/config` or `MOTE_IOS_SLIM_MODE`) from the warm pool.
+- **Run `mote doctor` if iOS RAM spikes** — `ios-dyld-cache` detects missing simulator dyld shared caches (with the exact `xcrun simctl runtime dyld_shared_cache update <runtime>` fix) and host-level unshared `__DATA_CONST` regressions.
 - **Keep `autoDismissAlerts: true` for ATT** — Apple excludes "Ask App Not to Track" from `xcrun simctl privacy grant all`.
 - **Never print, log, or commit auth tokens** — load `MOTE_AUTH_TOKEN` silently without `set -x`; persist hosts in `~/.config/mote/hosts.json` (`0600`) via `mote host add`.
