@@ -67,6 +67,7 @@ enum {
   kAXRoleGroup = 5,
   kAXRoleScrollArea = 10,
   kAXRoleTabGroup = 12,
+  kAXRoleSlider = 13,
   kAXRoleWebArea = 16,
   kAXRoleSheet = 20,
   kAXRoleGrid = 21,
@@ -314,7 +315,8 @@ static BOOL labelIndicatesContainer(NSDictionary *attrs) {
   static dispatch_once_t onceToken;
   dispatch_once(&onceToken, ^{
     containerLabels = [NSSet setWithArray:@[
-      @"tab bar", @"toolbar", @"navigation bar", @"status bar"
+      @"tab bar", @"toolbar", @"navigation bar", @"status bar",
+      @"bottom sheet", @"bottom sheet handle"
     ]];
   });
   return [containerLabels containsObject:[label lowercaseString]];
@@ -358,15 +360,19 @@ static BOOL shouldFetchChildrenForNode(NSDictionary *attrs) {
   uint64_t traits = [attrs[@(kAXPAttrTraits)] isKindOfClass:[NSNumber class]]
     ? [attrs[@(kAXPAttrTraits)] unsignedLongLongValue] : 0;
 
-  /* Containers always recurse, including labeled Tab Bar/Toolbar groups,
-   * AXUnknown/AXGenericElement (remote web content containers), and zero-size
-   * wrappers, so React Native tab items and WebArea descendants are never
-   * pruned just because the container itself reports an empty frame or unknown
-   * role. WebKit headings/links can also report isElement=YES while containing
-   * child AXStaticText nodes. */
+  /* Containers always recurse, including labeled Tab Bar/Toolbar/Bottom Sheet
+   * groups, AXUnknown/AXGenericElement (remote web content containers),
+   * AXSlider (e.g. @gorhom/bottom-sheet sets accessibilityRole="adjustable"
+   * with isElement=YES on its sheet container while hosting child controls),
+   * and zero-size wrappers, so React Native tab items, bottom-sheet controls,
+   * and WebArea descendants are never pruned just because the container itself
+   * reports an empty frame, unknown role, or isElement=YES. WebKit
+   * headings/links can also report isElement=YES while containing child
+   * AXStaticText nodes. */
   if (isContainerRole(roleEnum) || labelIndicatesContainer(attrs) ||
       roleEnum == 0 /* AXUnknown */ || roleEnum == 4 /* AXGenericElement */ ||
       roleEnum == 6 /* AXHeading */ || roleEnum == 8 /* AXLink */ ||
+      roleEnum == kAXRoleSlider /* AXSlider */ ||
       (traits & kAXTraitWebContent) != 0) {
     return YES;
   }
