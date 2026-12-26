@@ -52,6 +52,7 @@ var parityRegistry = []parityEntry{
 	{Name: "clipboard", HTTP: "GET|POST /api/sessions/:id/clipboard", CLI: "clipboard", MCP: "session_clipboard"},
 	{Name: "biometric", HTTP: "POST /api/sessions/:id/biometric", CLI: "biometric", MCP: "session_biometric"},
 	{Name: "push", HTTP: "POST /api/sessions/:id/push", CLI: "push", MCP: "session_push"},
+	{Name: "toggle iOS services", HTTP: "POST /api/sessions/:id/services", CLI: "", MCP: "", Gap: "live iOS background-service toggle for slimmed simulators; call POST /api/sessions/:id/services"},
 	{Name: "clear data", HTTP: "POST /api/sessions/:id/clear-data", CLI: "clear-data", MCP: "session_clear_data"},
 	{Name: "app state", HTTP: "POST /api/sessions/:id/state/{save,restore}", CLI: "state", MCP: "session_state"},
 	{Name: "container", HTTP: "GET /api/sessions/:id/container", CLI: "device", MCP: "session_container"},

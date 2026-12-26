@@ -36,6 +36,35 @@ All 3 failures occurred on the multi-app torture flows where tools had to recove
 - **Flow 5 — iOS Cross-App Torture (`Maestro 2.14.0`):** Failed because the `Search Maps` element could not be found after launching Maps and handling the initial flow state.
 - **Flow 6 — Android Cross-App Torture (`mobile-mcp 1.0.23`):** Failed because the `Create contact` button/element could not be found when transitioning from Clock into Contacts.
 
+## iOS Simulator Slimming & Multi-Sim Density (`off` vs `slim` vs `auto`)
+
+Cloned iOS simulators are slimmed pre-boot by default (`iosSlimMode: "slim"`, configurable via `PATCH /api/config` or `MOTE_IOS_SLIM_MODE=off|slim|auto`), with post-clone symlink/plist rebasing and transient cache hygiene.
+
+### Apple M4 Mac mini (32 GB · macOS 27.3.1 · iOS 27.3 `iPhone 18 Pro`, cold `--no-pool`)
+
+| Metric | Stock (`off`) | Slim (`slim`, default) | Auto (`auto`, on-demand) |
+|---|---:|---:|---:|
+| Cold `mote lease` | 20.89s | **13.02s (-38%)** | **13.35s (-36%)** |
+| Total `lease → first snapshot` | 21.08s | **13.25s (-37%)** | **13.65s (-35%)** |
+| Idle processes (`launchd_sim` tree) | 228 | **78 (-66%)** | **107 (-53%)** |
+| Idle `phys_footprint` RAM | 1,804 MB | **632 MB (-65%)** | **766 MB (-58%)** |
+| Post-app processes | 254 | **83 (-67%)** | **102 (-60%)** |
+| Post-app `phys_footprint` RAM | 2,372 MB | **718 MB (-70%)** | **805 MB (-66%)** |
+| Steady-state `snapshot` | 18 ms | **17 ms** | 21 ms |
+| Steady-state `tap + settle` | 1,207 ms | **880 ms (-27%)** | **963 ms (-20%)** |
+| Steady-state `screenshot` | 66 ms | 39 ms (-41%) | **33 ms (-50%)** |
+| Stock Settings flow (`open → snap → tap → shot → home`) | 7.08s | **6.37s (-10%)** | **6.44s (-9%)** |
+| 3× concurrent sims — total wall time | 55.80s | **30.64s (-45%)** | 45.77s (-18%) |
+| 3× concurrent sims — total processes | 536 | **231 (-57%)** | **264 (-51%)** |
+| 3× concurrent sims — total `phys_footprint` RAM | 5,183 MB *(1,728 MB/sim)* | **1,801 MB** *(**600 MB/sim**, -65%)* | **2,033 MB** *(**678 MB/sim**, -61%)* |
+| Core ops (`open`, `snapshot`, `tap`, `screenshot`, `open URL`, `push`, `vitals`) | 7 / 7 | **7 / 7** | **7 / 7** |
+
+> **Three concurrent slimmed iOS 27.3 simulators (1,801 MB total) use less RAM than a single stock iOS 27.3 simulator (1,804 MB idle / 2,372 MB post-app).**
+
+### Note on macOS 27.2.x Unshared `dyld` Cache (`SharedCacheUnshared`)
+
+On macOS 27.2.1 (`iOS 27.2`), macOS does not share `__DATA_CONST` across simulator processes (`sharingd` dirty `__DATA_CONST` = 89 MB vs 0.84 MB on macOS 27.3.1), causing a single stock simulator to consume **8,737 MB idle / 9,197 MB post-app**. Pre-boot slimming reduces that to **2,412 MB idle / 2,779 MB post-app (-72% / -6.3 GB per sim)** in `slim` mode and **2,819 MB idle / 3,226 MB post-app (-68%)** in `auto` mode. `mote doctor` (`ios-dyld-cache`) automatically detects both missing simulator dyld shared caches (printing the exact `xcrun simctl runtime dyld_shared_cache update <runtime>` fix) and unshared `__DATA_CONST` hosts.
+
 ## Hardware & Software Versions
 
 | Component | Version / Spec |

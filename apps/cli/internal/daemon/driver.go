@@ -22,6 +22,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/butttons/mote/apps/cli/internal/daemon/simslim"
 )
 
 type DeviceError struct {
@@ -58,6 +60,9 @@ type DriverTemplate struct {
 	Booting         int
 	BootEtaSec      *int
 	UDID            string
+	RuntimeID       string
+	GoldenUDID      string
+	GoldenChecked   bool
 	AVD             string
 	State           string
 }
@@ -588,6 +593,12 @@ func (d *DeviceDriver) discoverIosTemplates() []DriverTemplate {
 		managed[id] = true
 	}
 	d.mu.Unlock()
+	goldenByName := map[string]string{}
+	for _, entry := range entries {
+		if strings.ToLower(entry.State) == "shutdown" && strings.HasPrefix(entry.Name, "mote-template-") {
+			goldenByName[normalizeGoldenName(entry.Name)] = entry.UDID
+		}
+	}
 	out := []DriverTemplate{}
 	for _, entry := range entries {
 		if entry.IsAvailable != nil && !*entry.IsAvailable {
@@ -606,17 +617,21 @@ func (d *DeviceDriver) discoverIosTemplates() []DriverTemplate {
 			warm = 1
 		}
 		eta := 30
+		goldenKey := normalizeGoldenName(goldenTemplateName(entry.Name, entry.RuntimeLabel))
 		tpl := DriverTemplate{
-			ID:         entry.UDID,
-			Name:       entry.Name,
-			Platform:   "ios",
-			Runtime:    entry.RuntimeLabel,
-			Resolution: ResolutionForIos(entry.Name),
-			Warm:       warm,
-			Booting:    0,
-			BootEtaSec: &eta,
-			UDID:       entry.UDID,
-			State:      entry.State,
+			ID:            entry.UDID,
+			Name:          entry.Name,
+			Platform:      "ios",
+			Runtime:       entry.RuntimeLabel,
+			RuntimeID:     entry.RuntimeKey,
+			Resolution:    ResolutionForIos(entry.Name),
+			Warm:          warm,
+			Booting:       0,
+			BootEtaSec:    &eta,
+			UDID:          entry.UDID,
+			GoldenUDID:    goldenByName[goldenKey],
+			GoldenChecked: true,
+			State:         entry.State,
 		}
 		if IsFoldableIosDevice(entry.Name) {
 			tpl.Foldable = true
@@ -815,10 +830,80 @@ func extractUDID(text string) string {
 	return ""
 }
 
+func (d *DeviceDriver) iosSlimConfig() (simslim.Mode, simslim.Profile) {
+	if d == nil || d.config == nil {
+		return simslim.ModeOff, simslim.Profile{}
+	}
+	mode := simslim.NormalizeMode(d.config.IosSlimMode)
+	profile := simslim.NewProfile(d.config.IosSlimExcept, d.config.IosSlimKeep)
+	return mode, profile
+}
+
+func (d *DeviceDriver) isRealExecRunner() bool {
+	if d == nil || d.runner == nil {
+		return false
+	}
+	_, ok := d.runner.(*ExecCommandRunner)
+	return ok
+}
+
+func (d *DeviceDriver) prepareIosPreBootSlim(udid, runtimeID string) bool {
+	if !d.isRealExecRunner() {
+		return false
+	}
+	mode, profile := d.iosSlimConfig()
+	if mode == simslim.ModeOff {
+		return false
+	}
+	if !simslim.SupportsPersistentOverrides(runtimeID) {
+		return true
+	}
+	if mode == simslim.ModeAuto {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if _, err := simslim.PreBootAuto(ctx, udid, runtimeID, "", profile, simslim.DefaultAutoIdle); err == nil {
+			return false
+		} else {
+			log.Printf("ios pre-boot auto slim failed for %s (%v); falling back to plain slim", udid, err)
+		}
+	}
+	if _, err := simslim.PreBootSlim(udid, runtimeID, profile); err != nil {
+		log.Printf("ios pre-boot slim (%s) skipped for %s: %v", mode, udid, err)
+	}
+	return false
+}
+
+func (d *DeviceDriver) applyIosPostBootLiveSlim(udid, runtimeID string) {
+	mode, profile := d.iosSlimConfig()
+	if mode == simslim.ModeOff {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if _, err := simslim.ApplyLiveSlim(ctx, udid, runtimeID, profile); err != nil {
+			log.Printf("ios live slim fallback skipped for %s: %v", udid, err)
+		}
+	}()
+}
+
+// ToggleIosServices enables or disables background service categories or
+// launchd labels live on a booted iOS simulator without rebooting.
+func (d *DeviceDriver) ToggleIosServices(ctx context.Context, udid string, ids []string, enable bool) (simslim.ServicesOutput, *ApiError) {
+	out, err := simslim.LiveToggle(ctx, udid, ids, enable)
+	if err != nil {
+		return out, NewApiError(400, "IOS_SERVICES_TOGGLE_FAILED", err.Error(), nil)
+	}
+	return out, nil
+}
+
 func (d *DeviceDriver) createIosDevice(params CreateDeviceParams) (DeviceInstanceInfo, *DeviceError) {
-	golden := d.findShutdownGoldenIosTemplate(params.Template)
 	templateUDID := params.Template.UDID
-	if golden != nil && golden.UDID != "" {
+	if params.Template.GoldenChecked {
+		if params.Template.GoldenUDID != "" {
+			templateUDID = params.Template.GoldenUDID
+		}
+	} else if golden := d.findShutdownGoldenIosTemplate(params.Template); golden != nil && golden.UDID != "" {
 		templateUDID = golden.UDID
 	}
 	if templateUDID == "" {
@@ -857,6 +942,14 @@ func (d *DeviceDriver) createIosDevice(params CreateDeviceParams) (DeviceInstanc
 	d.mu.Lock()
 	d.managedClones[udid] = true
 	d.mu.Unlock()
+	// Rebase symlinks/plists and clear copied transient caches on the fresh
+	// clone so golden-template clones never leak paths back to templateUDID.
+	if d.isRealExecRunner() {
+		if sanitizeErr := simslim.SanitizeClonedDevice(templateUDID, udid, "", ""); sanitizeErr != nil {
+			log.Printf("ios clone hygiene skipped for %s: %v", udid, sanitizeErr)
+		}
+	}
+	needsLiveSlim := d.prepareIosPreBootSlim(udid, params.Template.RuntimeID)
 	if _, bootErr := d.run("xcrun", []string{"simctl", "boot", udid}, 120000, false); bootErr != nil {
 		d.mu.Lock()
 		delete(d.managedClones, udid)
@@ -866,6 +959,9 @@ func (d *DeviceDriver) createIosDevice(params CreateDeviceParams) (DeviceInstanc
 			fmt.Sprintf("Failed to boot iOS simulator %s: %s", udid, bootErr.Message),
 			"IOS_BOOT_FAILED", bootErr.Stderr,
 		)
+	}
+	if needsLiveSlim {
+		d.applyIosPostBootLiveSlim(udid, params.Template.RuntimeID)
 	}
 	return DeviceInstanceInfo{DeviceID: udid, DeviceName: cloneName, UDID: udid, CloneName: cloneName}, nil
 }
@@ -880,10 +976,12 @@ func (d *DeviceDriver) BootExistingIosDevice(udid string) *DeviceError {
 	}
 	found := false
 	alreadyBooted := false
+	runtimeID := ""
 	for _, entry := range entries {
 		if entry.UDID == udid {
 			found = true
 			alreadyBooted = strings.EqualFold(entry.State, "booted")
+			runtimeID = entry.RuntimeKey
 			break
 		}
 	}
@@ -894,6 +992,7 @@ func (d *DeviceDriver) BootExistingIosDevice(udid string) *DeviceError {
 		)
 	}
 	if !alreadyBooted {
+		needsLiveSlim := d.prepareIosPreBootSlim(udid, runtimeID)
 		if _, bootErr := d.run("xcrun", []string{"simctl", "boot", udid}, 120000, false); bootErr != nil {
 			detail := strings.ToLower(bootErr.Message + " " + bootErr.Stderr)
 			if !strings.Contains(detail, "current state: booted") {
@@ -902,6 +1001,9 @@ func (d *DeviceDriver) BootExistingIosDevice(udid string) *DeviceError {
 					"IOS_BOOT_FAILED", bootErr.Stderr,
 				)
 			}
+		}
+		if needsLiveSlim {
+			d.applyIosPostBootLiveSlim(udid, runtimeID)
 		}
 	}
 	d.mu.Lock()
@@ -2971,14 +3073,29 @@ func (d *DeviceDriver) InspectAppState(params InspectAppStateParams) (DeviceAppS
 		if udid == "" {
 			udid = params.DeviceID
 		}
-		listAppsOut, listAppsErr := d.runner.Run("xcrun", []string{"simctl", "listapps", udid}, CommandOptions{TimeoutMs: 10000, AllowFailure: true})
+		var (
+			listAppsOut  CommandOutput
+			listAppsErr  error
+			launchctlOut CommandOutput
+			launchctlErr error
+			wg           sync.WaitGroup
+		)
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			listAppsOut, listAppsErr = d.runner.Run("xcrun", []string{"simctl", "listapps", udid}, CommandOptions{TimeoutMs: 10000, AllowFailure: true})
+		}()
+		go func() {
+			defer wg.Done()
+			launchctlOut, launchctlErr = d.runner.Run("xcrun", []string{"simctl", "spawn", udid, "launchctl", "list"}, CommandOptions{TimeoutMs: 5000, AllowFailure: true})
+		}()
+		wg.Wait()
 		hasListApps := listAppsErr == nil && listAppsOut.ExitCode == 0
 		userApps := []string{}
 		allApps := []ParsedIosAppEntry{}
 		if hasListApps {
 			userApps, allApps = ParseIosListApps(listAppsOut.StdoutText)
 		}
-		launchctlOut, launchctlErr := d.runner.Run("xcrun", []string{"simctl", "spawn", udid, "launchctl", "list"}, CommandOptions{TimeoutMs: 5000, AllowFailure: true})
 		launchctlText := ""
 		if launchctlErr == nil && launchctlOut.ExitCode == 0 {
 			launchctlText = launchctlOut.StdoutText

@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/butttons/mote/apps/cli/internal/daemon/simslim"
 )
 
 const (
@@ -54,6 +56,9 @@ type Config struct {
 	WarmPoolDevices         []string
 	PinnedDevices           []string
 	DeviceLabels            map[string]string
+	IosSlimMode             string
+	IosSlimExcept           []string
+	IosSlimKeep             []string
 	RecordingStorage        RecordingStorageConfig
 }
 
@@ -430,6 +435,9 @@ func LoadConfig(getenv func(string) string) *Config {
 		WarmPoolDevices:              parseIntList(getenvOr(getenv, "MOTE_WARM_POOL_DEVICES")),
 		PinnedDevices:                []string{},
 		DeviceLabels:                 map[string]string{},
+		IosSlimMode:                  string(simslim.NormalizeMode(getenvOr(getenv, "MOTE_IOS_SLIM_MODE"))),
+		IosSlimExcept:                parseIntList(getenvOr(getenv, "MOTE_IOS_SLIM_EXCEPT")),
+		IosSlimKeep:                  parseIntList(getenvOr(getenv, "MOTE_IOS_SLIM_KEEP")),
 		RecordingStorage:             recordingStorage,
 	}
 }
@@ -601,6 +609,9 @@ func (c *Config) HostConfig() HostConfig {
 		WarmPoolDevices:        NormalizeStringList(c.WarmPoolDevices),
 		PinnedDevices:          NormalizeStringList(c.PinnedDevices),
 		DeviceLabels:           NormalizeDeviceLabels(c.DeviceLabels),
+		IosSlimMode:            string(simslim.NormalizeMode(c.IosSlimMode)),
+		IosSlimExcept:          NormalizeStringList(c.IosSlimExcept),
+		IosSlimKeep:            NormalizeStringList(c.IosSlimKeep),
 		RecordingStorage:       c.RecordingStorage,
 		CloudURL:               strings.TrimRight(strings.TrimSpace(c.CloudURL), "/"),
 		HasCloudToken:          strings.TrimSpace(c.CloudToken) != "",
@@ -658,6 +669,17 @@ func ReadPersistedHostSettings(configDir string) map[string]any {
 	if labels, ok := stringMapValue(raw["deviceLabels"]); ok {
 		out["deviceLabels"] = NormalizeDeviceLabels(labels)
 	}
+	if modeRaw, ok := raw["iosSlimMode"].(string); ok {
+		if mode, valid := simslim.ParseMode(modeRaw); valid {
+			out["iosSlimMode"] = string(mode)
+		}
+	}
+	if list, ok := stringSliceValue(raw["iosSlimExcept"]); ok {
+		out["iosSlimExcept"] = NormalizeStringList(list)
+	}
+	if list, ok := stringSliceValue(raw["iosSlimKeep"]); ok {
+		out["iosSlimKeep"] = NormalizeStringList(list)
+	}
 	if storage, ok := readPersistedRecordingStorage(configDir); ok {
 		out["recordingStorage"] = storage
 	}
@@ -702,6 +724,15 @@ func ApplyPersistedHostSettings(config *Config) {
 	if value, ok := persisted["deviceLabels"].(map[string]string); ok {
 		config.DeviceLabels = value
 	}
+	if value, ok := persisted["iosSlimMode"].(string); ok {
+		config.IosSlimMode = value
+	}
+	if value, ok := persisted["iosSlimExcept"].([]string); ok {
+		config.IosSlimExcept = value
+	}
+	if value, ok := persisted["iosSlimKeep"].([]string); ok {
+		config.IosSlimKeep = value
+	}
 	if value, ok := persisted["recordingStorage"].(RecordingStorageConfig); ok {
 		if !hasRecordingStorageSettings(config.RecordingStorage) {
 			config.RecordingStorage = value
@@ -739,6 +770,9 @@ func WritePersistedHostSettings(configDir string, settings HostConfig) error {
 	existing["warmPoolDevices"] = NormalizeStringList(settings.WarmPoolDevices)
 	existing["pinnedDevices"] = NormalizeStringList(settings.PinnedDevices)
 	existing["deviceLabels"] = NormalizeDeviceLabels(settings.DeviceLabels)
+	existing["iosSlimMode"] = string(simslim.NormalizeMode(settings.IosSlimMode))
+	existing["iosSlimExcept"] = NormalizeStringList(settings.IosSlimExcept)
+	existing["iosSlimKeep"] = NormalizeStringList(settings.IosSlimKeep)
 	storage := settings.RecordingStorage
 	if storage.SecretAccessKey == "" {
 		if existingStorage, ok := existing["recordingStorage"].(map[string]any); ok {
@@ -982,6 +1016,37 @@ func ValidateHostConfigPatch(config *Config, raw any) (HostConfig, *ApiError) {
 		}
 		next.DeviceLabels = NormalizeDeviceLabels(labels)
 	}
+	if value, exists := body["iosSlimMode"]; exists {
+		raw, ok := value.(string)
+		if !ok {
+			return HostConfig{}, NewApiError(400, "INVALID_CONFIG", `"iosSlimMode" must be one of "off", "slim", "auto".`, nil)
+		}
+		mode, valid := simslim.ParseMode(raw)
+		if !valid {
+			return HostConfig{}, NewApiError(400, "INVALID_CONFIG", `"iosSlimMode" must be one of "off", "slim", "auto".`, nil)
+		}
+		next.IosSlimMode = string(mode)
+	}
+	if value, exists := body["iosSlimExcept"]; exists {
+		list, ok := stringSliceValue(value)
+		if !ok {
+			return HostConfig{}, NewApiError(400, "INVALID_CONFIG", `"iosSlimExcept" must be an array of strings.`, nil)
+		}
+		normalized := NormalizeStringList(list)
+		for _, id := range normalized {
+			if _, valid := simslim.CategoryByID(id); !valid {
+				return HostConfig{}, NewApiError(400, "INVALID_CONFIG", fmt.Sprintf(`unknown iosSlimExcept category %q.`, id), nil)
+			}
+		}
+		next.IosSlimExcept = normalized
+	}
+	if value, exists := body["iosSlimKeep"]; exists {
+		list, ok := stringSliceValue(value)
+		if !ok {
+			return HostConfig{}, NewApiError(400, "INVALID_CONFIG", `"iosSlimKeep" must be an array of strings.`, nil)
+		}
+		next.IosSlimKeep = NormalizeStringList(list)
+	}
 	if value, exists := body["recordingStorage"]; exists {
 		updated, apiErr := applyRecordingStoragePatch(next.RecordingStorage, value)
 		if apiErr != nil {
@@ -1005,6 +1070,9 @@ func ApplyHostConfig(config *Config, next HostConfig) {
 	config.WarmPoolDevices = next.WarmPoolDevices
 	config.PinnedDevices = next.PinnedDevices
 	config.DeviceLabels = next.DeviceLabels
+	config.IosSlimMode = string(simslim.NormalizeMode(next.IosSlimMode))
+	config.IosSlimExcept = NormalizeStringList(next.IosSlimExcept)
+	config.IosSlimKeep = NormalizeStringList(next.IosSlimKeep)
 	config.RecordingStorage = next.RecordingStorage
 }
 
