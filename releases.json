@@ -1,8 +1,36 @@
 [
   {
+    "version": "0.1.4",
+    "date": "2026-12-26",
+    "capabilities": [
+      "snapshot",
+      "videoWs",
+      "wsInput",
+      "recordings",
+      "logs",
+      "install",
+      "deviceOverrides",
+      "forward"
+    ],
+    "highlights": [
+      "Fix iOS 27.3 live H.264 recording capturing 0 frames by removing the invalid VideoToolbox scaling property in `ios-video-stream.m`, fixing rotated+downscaled buffer transfers, and logging native helper compiler stderr.",
+      "Fix `@gorhom/bottom-sheet` AX tree masking in `ios-ax-tree.m` and `ios-driver.m` by traversing `AXSlider` and bottom-sheet containers instead of pruning them as atomic leaves.",
+      "Add `TestAllEmbeddedNativeHelpersCompile` and `TestIosAxShouldFetchChildrenForSliderAndBottomSheet` so native iOS helper compile and AX traversal regressions fail fast in `go test`."
+    ]
+  },
+  {
     "version": "0.1.3",
     "date": "2026-12-25",
-    "capabilities": ["snapshot", "videoWs", "wsInput", "recordings", "logs", "install", "deviceOverrides", "forward"],
+    "capabilities": [
+      "snapshot",
+      "videoWs",
+      "wsInput",
+      "recordings",
+      "logs",
+      "install",
+      "deviceOverrides",
+      "forward"
+    ],
     "highlights": [
       "Promote `mote guide [topic | list]` as the canonical offline agent guide (aliasing `mote skill` with zero duplication).",
       "Bound `mote logs` (100 lines) and `mote snapshot` (120 elements) by default with `--full` override to protect agent context windows.",
@@ -12,9 +40,18 @@
   {
     "version": "0.1.2",
     "date": "2026-12-24",
-    "capabilities": ["snapshot", "videoWs", "wsInput", "recordings", "logs", "install", "deviceOverrides", "forward"],
+    "capabilities": [
+      "snapshot",
+      "videoWs",
+      "wsInput",
+      "recordings",
+      "logs",
+      "install",
+      "deviceOverrides",
+      "forward"
+    ],
     "highlights": [
-      "Add end-to-end iPhone Duo foldable simulator support: native hinge HID control (`Closed` / `Half` / `Open` + `0–180°` slider), automatic outer (`1398×2034`) and inner (`2853×2007`) display switching, hardware-accelerated 90° CW inner display rotation, and upright touch coordinate mapping.",
+      "Add end-to-end iPhone Duo foldable simulator support: native hinge HID control (`Closed` / `Half` / `Open` + `0\u2013180\u00b0` slider), automatic outer (`1398\u00d72034`) and inner (`2853\u00d72007`) display switching, hardware-accelerated 90\u00b0 CW inner display rotation, and upright touch coordinate mapping.",
       "Add foldable posture and hinge angle controls to the CLI (`mote device posture`, `--posture`, `--hinge-angle`), MCP (`session_device`), and Web UI (`Device controls` popover + zoom-scaled flush foldable bezel).",
       "Fix stale `DEVELOPER_DIR` resolution in the daemon and native iOS helpers when Xcode installations are upgraded or removed."
     ]
@@ -22,7 +59,16 @@
   {
     "version": "0.1.1",
     "date": "2026-12-24",
-    "capabilities": ["snapshot", "videoWs", "wsInput", "recordings", "logs", "install", "deviceOverrides", "forward"],
+    "capabilities": [
+      "snapshot",
+      "videoWs",
+      "wsInput",
+      "recordings",
+      "logs",
+      "install",
+      "deviceOverrides",
+      "forward"
+    ],
     "highlights": [
       "Fix Android `mote-persist-*` AVD clone leaks when boot fails after cloning or when `adb emu kill` / `SIGTERM` races with directory deletion.",
       "Track Android `cloneName` during async session teardown and forget so orphan cleanup never races with an exiting emulator.",
@@ -34,10 +80,19 @@
   {
     "version": "0.1.0",
     "date": "2026-12-23",
-    "capabilities": ["snapshot", "videoWs", "wsInput", "recordings", "logs", "install", "deviceOverrides", "forward"],
+    "capabilities": [
+      "snapshot",
+      "videoWs",
+      "wsInput",
+      "recordings",
+      "logs",
+      "install",
+      "deviceOverrides",
+      "forward"
+    ],
     "highlights": [
       "Single Go binary for iOS Simulators and Android Emulators (CLI, HTTP/WS daemon, and MCP server with 38 tools, prompts, and resources).",
-      "Multi-port zero-LAN reverse tunneling (`mote forward <id> 8081 5100 --print-expo-url <scheme>`) over Mote's authenticated WebSocket — no ngrok, VPN, or LAN required.",
+      "Multi-port zero-LAN reverse tunneling (`mote forward <id> 8081 5100 --print-expo-url <scheme>`) over Mote's authenticated WebSocket \u2014 no ngrok, VPN, or LAN required.",
       "Built-in browser viewer with adaptive 60fps H.264 streaming (WebCodecs + MJPEG fallback), live logs, and zero-token localhost access.",
       "Trimmed public `/r/:id` PR replays with `mote mark` bookmarks, `mote inspect` timeline summaries, and `mote share --from/--to` cropping.",
       "Native accessibility snapshots, taps, fills, swipes, waits, visual diffs, batch actions, `mote attach`, iOS & Android `--persist` sessions, and Tailscale Serve/Funnel support.",

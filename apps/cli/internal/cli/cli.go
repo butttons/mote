@@ -12,7 +12,7 @@ import (
 	"github.com/butttons/mote/apps/cli/internal/telemetry"
 )
 
-var cliVersion = "0.1.3"
+var cliVersion = "0.1.4"
 
 const usageText = `mote — self-hosted iOS Simulator & Android Emulator farm (Go CLI)
 
