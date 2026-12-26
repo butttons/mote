@@ -10,7 +10,7 @@ export interface Env {
 }
 
 export const SERVICE_NAME = "mote-cloud";
-export const SERVICE_VERSION = "0.1.4";
+export const SERVICE_VERSION = "0.1.5";
 
 /** How long a hosted replay remains available after upload. */
 export const REPLAY_TTL_MS = 30 * 24 * 60 * 60 * 1000;

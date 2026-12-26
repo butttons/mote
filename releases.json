@@ -1,5 +1,24 @@
 [
   {
+    "version": "0.1.5",
+    "date": "2026-12-27",
+    "capabilities": [
+      "snapshot",
+      "videoWs",
+      "wsInput",
+      "recordings",
+      "logs",
+      "install",
+      "deviceOverrides",
+      "forward"
+    ],
+    "highlights": [
+      "Add native iOS simulator slimming (`iosSlimMode`: `slim` default, `auto` on-demand via embedded `libauto.dylib`, or `off` stock), post-clone symlink/plist/cache hygiene, and live background-service toggling (`POST /api/sessions/:id/services`), cutting cold iOS lease time by 38% (20.9s -> 13.0s) and RAM by 65-70% (1.80 GB -> 632 MB idle; 3 concurrent sims in 1.80 GB total on M4 Mac mini).",
+      "Add `ios-dyld-cache` check to `mote doctor` (16 checks) to detect missing simulator dyld shared caches with the exact `xcrun simctl runtime dyld_shared_cache update <runtime>` fix and warn on macOS hosts not sharing `__DATA_CONST` across simulator processes.",
+      "Expose whole-simulator `simMemBytes` (`phys_footprint`) and `simProcesses` (`launchd_sim` tree count) in iOS `vitals`, and optimize the iOS lease hot path (eliminate redundant `simctl list`, overlap `ios-driver` warmup with parallel `InspectAppState`)."
+    ]
+  },
+  {
     "version": "0.1.4",
     "date": "2026-12-26",
     "capabilities": [
