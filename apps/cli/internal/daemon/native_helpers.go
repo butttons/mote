@@ -208,8 +208,17 @@ func (s *helperSpec) ensure() string {
 	tmpBin := fmt.Sprintf("%s.%d.%s", binPath, os.Getpid(), randomHex(3))
 	args := append(append([]string{}, s.flags...), sourcePath, "-o", tmpBin)
 	cmd := exec.Command(compiler, args...)
-	if err := cmd.Run(); err != nil || !isExecutableFile(tmpBin) {
+	if out, err := cmd.CombinedOutput(); err != nil || !isExecutableFile(tmpBin) {
 		_ = os.Remove(tmpBin)
+		msg := strings.TrimSpace(string(out))
+		if len(msg) > 600 {
+			msg = msg[:600] + "..."
+		}
+		if msg != "" {
+			fmt.Fprintf(os.Stderr, "[mote] failed to compile native helper %s (%s): %v: %s\n", s.sourceName, compiler, err, msg)
+		} else {
+			fmt.Fprintf(os.Stderr, "[mote] failed to compile native helper %s (%s): %v\n", s.sourceName, compiler, err)
+		}
 		s.cached = ""
 		return ""
 	}

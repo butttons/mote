@@ -99,6 +99,10 @@ static CVPixelBufferPoolRef gPixelPool = NULL;
 static int32_t gPoolW = 0;
 static int32_t gPoolH = 0;
 
+static CVPixelBufferPoolRef gRotPool = NULL;
+static int32_t gRotPoolW = 0;
+static int32_t gRotPoolH = 0;
+
 static NSDictionary *gKeyframeProps = nil;
 static dispatch_semaphore_t gShutdownSem = NULL;
 
@@ -325,11 +329,21 @@ static VTCompressionSessionRef createEncoder(int32_t width, int32_t height, int3
   return session;
 }
 
-static CVPixelBufferRef copySurfaceToPooledBuffer(IOSurfaceRef surface, int32_t w, int32_t h) {
-  if (!gPixelPool || gPoolW != w || gPoolH != h) {
-    if (gPixelPool) {
-      CVPixelBufferPoolRelease(gPixelPool);
-      gPixelPool = NULL;
+static BOOL ensureTransferSession(void) {
+  if (!gTransfer) {
+    if (VTPixelTransferSessionCreate(kCFAllocatorDefault, &gTransfer) == noErr && gTransfer) {
+      VTSessionSetProperty(gTransfer, kVTPixelTransferPropertyKey_ScalingMode, kVTScalingMode_Normal);
+      VTSessionSetProperty(gTransfer, kVTPixelTransferPropertyKey_RealTime, kCFBooleanTrue);
+    }
+  }
+  return gTransfer != NULL;
+}
+
+static CVPixelBufferRef createPooledBuffer(CVPixelBufferPoolRef *pool, int32_t *poolW, int32_t *poolH, int32_t w, int32_t h) {
+  if (!*pool || *poolW != w || *poolH != h) {
+    if (*pool) {
+      CVPixelBufferPoolRelease(*pool);
+      *pool = NULL;
     }
     NSDictionary *attrs = @{
       (__bridge NSString *)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA),
@@ -337,13 +351,20 @@ static CVPixelBufferRef copySurfaceToPooledBuffer(IOSurfaceRef surface, int32_t 
       (__bridge NSString *)kCVPixelBufferHeightKey: @(h),
       (__bridge NSString *)kCVPixelBufferIOSurfacePropertiesKey: @{},
     };
-    if (CVPixelBufferPoolCreate(kCFAllocatorDefault, NULL, (__bridge CFDictionaryRef)attrs, &gPixelPool) != kCVReturnSuccess || !gPixelPool) {
+    if (CVPixelBufferPoolCreate(kCFAllocatorDefault, NULL, (__bridge CFDictionaryRef)attrs, pool) != kCVReturnSuccess || !*pool) {
       return NULL;
     }
-    gPoolW = w;
-    gPoolH = h;
+    *poolW = w;
+    *poolH = h;
   }
+  CVPixelBufferRef buf = NULL;
+  if (CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, *pool, &buf) != kCVReturnSuccess || !buf) {
+    return NULL;
+  }
+  return buf;
+}
 
+static CVPixelBufferRef copySurfaceToPooledBuffer(IOSurfaceRef surface, int32_t w, int32_t h) {
   NSDictionary *srcAttrs = @{
     (__bridge NSString *)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA),
   };
@@ -352,8 +373,8 @@ static CVPixelBufferRef copySurfaceToPooledBuffer(IOSurfaceRef surface, int32_t 
     return NULL;
   }
 
-  CVPixelBufferRef dst = NULL;
-  if (CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, gPixelPool, &dst) != kCVReturnSuccess || !dst) {
+  CVPixelBufferRef dst = createPooledBuffer(&gPixelPool, &gPoolW, &gPoolH, w, h);
+  if (!dst) {
     CFRelease(src);
     return NULL;
   }
@@ -367,20 +388,34 @@ static CVPixelBufferRef copySurfaceToPooledBuffer(IOSurfaceRef surface, int32_t 
         else if (gRotateCW == 180) rotVal = kVTRotation_180;
         else if (gRotateCW == 270) rotVal = kVTRotation_CCW90;
         VTSessionSetProperty(gRotator, kVTPixelRotationPropertyKey_Rotation, rotVal);
-        VTSessionSetProperty(gRotator, kVTPixelRotationPropertyKey_ScalingMode, kVTScalingMode_Normal);
       }
     }
-    if (gRotator && VTPixelRotationSessionRotateImage(gRotator, src, dst) == noErr) {
-      copied = YES;
+    if (gRotator) {
+      int32_t srcW = (int32_t)CVPixelBufferGetWidth(src);
+      int32_t srcH = (int32_t)CVPixelBufferGetHeight(src);
+      int32_t rotW = (gRotateCW == 90 || gRotateCW == 270) ? srcH : srcW;
+      int32_t rotH = (gRotateCW == 90 || gRotateCW == 270) ? srcW : srcH;
+      /* VTPixelRotationSessionRotateImage requires destination dimensions to
+       * match the exact rotated source dimensions; scale via VTPixelTransferSession
+       * when downscaling for --max-dim. */
+      if (rotW == w && rotH == h) {
+        if (VTPixelRotationSessionRotateImage(gRotator, src, dst) == noErr) {
+          copied = YES;
+        }
+      } else {
+        CVPixelBufferRef rotBuf = createPooledBuffer(&gRotPool, &gRotPoolW, &gRotPoolH, rotW, rotH);
+        if (rotBuf) {
+          if (VTPixelRotationSessionRotateImage(gRotator, src, rotBuf) == noErr &&
+              ensureTransferSession() &&
+              VTPixelTransferSessionTransferImage(gTransfer, rotBuf, dst) == noErr) {
+            copied = YES;
+          }
+          CFRelease(rotBuf);
+        }
+      }
     }
   } else {
-    if (!gTransfer) {
-      if (VTPixelTransferSessionCreate(kCFAllocatorDefault, &gTransfer) == noErr && gTransfer) {
-        VTSessionSetProperty(gTransfer, kVTPixelTransferPropertyKey_ScalingMode, kVTScalingMode_Normal);
-        VTSessionSetProperty(gTransfer, kVTPixelTransferPropertyKey_RealTime, kCFBooleanTrue);
-      }
-    }
-    if (gTransfer && VTPixelTransferSessionTransferImage(gTransfer, src, dst) == noErr) {
+    if (ensureTransferSession() && VTPixelTransferSessionTransferImage(gTransfer, src, dst) == noErr) {
       copied = YES;
     }
   }
@@ -999,6 +1034,10 @@ int main(int argc, char **argv) {
       if (gPixelPool) {
         CVPixelBufferPoolRelease(gPixelPool);
         gPixelPool = NULL;
+      }
+      if (gRotPool) {
+        CVPixelBufferPoolRelease(gRotPool);
+        gRotPool = NULL;
       }
     });
   }
