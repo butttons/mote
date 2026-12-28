@@ -180,8 +180,8 @@ func TestTailscaleTunnelModeArgsAndParsing(t *testing.T) {
 		line string
 		want string
 	}{
-		{"Available within your tailnet: https://mac-mini.tail1234.ts.net/", "https://mac-mini.tail1234.ts.net"},
-		{"Available on the internet: https://mac-mini.tail1234.ts.net:8443/", "https://mac-mini.tail1234.ts.net:8443"},
+		{"Available within your tailnet: https://sim-host.tail1234.ts.net/", "https://sim-host.tail1234.ts.net"},
+		{"Available on the internet: https://sim-host.tail1234.ts.net:8443/", "https://sim-host.tail1234.ts.net:8443"},
 		{"\x1b[32mhttps://studio.example.ts.net\x1b[0m", "https://studio.example.ts.net"},
 		{"To enable Serve, visit https://login.tailscale.com/f/serve?node=abc123", ""},
 		{"See https://tailscale.com/kb/1247/funnel-serve-use-cases", ""},

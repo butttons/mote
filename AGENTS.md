@@ -23,7 +23,7 @@ Use `./motex` (pure-Go dev CLI at `apps/cli/cmd/motex/`, invoked via the repo-ro
 - `./motex test [--web] [--race]` — run Go CLI/daemon tests (plus web typecheck & Vitest with `--web`).
 - `./motex fuzz [--time 10s]` — discover and run Go native `Fuzz*` targets.
 - `./motex deploy web` — build and deploy `mote.now` via `cf` (never `wrangler`).
-- `./motex deploy host [--host mac-mini]` — build `mote`, push to remote host, restart `com.mote.daemon`, verify `/api/health`.
+- `./motex deploy host --host sim-host` — build `mote`, push to remote host, restart `com.mote.daemon`, verify `/api/health`.
 - `./motex release check` / `./motex release notes` — validate `releases.json` sync and generate release notes.
 - `./motex conformance` / `./motex bench` — parity/live conformance and benchmark entry points.
 
@@ -36,7 +36,7 @@ Note: `apps/cli/cmd/motex/` is a separate `package main` binary — it adds 0 by
 3. **Start the daemon + tunnel:** `mote host start --tunnel [cloudflared|ngrok|tailscale|tailscale-funnel]` (also `--port`, `--host`). Serves `/app`, `/api/*`, and `/api/ws` on one port (default `6080`), waits for tunnel `/api/health` reachability, filters routine `cloudflared`/`tailscale` noise (`MOTE_VERBOSE=1` for full logs), surfaces `ngrok`/`tailscale` errors, and prints the pairing URL + colleague CLI command. Auto-creates missing config/token on first run. Use `mote host pair [--url <public-url>] [--name <name>] [--show-token] [--json]` to re-print pairing info later.
 4. **Verify:** `curl -fsS -H "Authorization: Bearer $(cat ~/.config/mote/auth-token)" https://sim.example.com/api/health` → `status: "online"` (`"degraded"` if only one platform is available), `apiVersion: 1`, `capabilities.snapshot: true`.
 5. **Pair a client:** open `https://mote.now/app#pair=...` (or your own viewer base via `--url`), or add the host URL + bearer token in the viewer's Host Switcher. The token lives only in the URL `#pair=` fragment; the viewer stores it in `localStorage` (`mote.hosts`, `mote.active-host`) and strips the hash via `history.replaceState`.
-6. **Connect a remote CLI/MCP host without printing tokens:** load the token from 1Password/Keychain into `MOTE_AUTH_TOKEN` without echoing it, then `mote host add https://sim.example.com --name mac-mini --token "$MOTE_AUTH_TOKEN"` and check `mote host list` (prints `token: set` / `-`, never the token). Hosts persist in `~/.config/mote/hosts.json` (`[{ "name?", "url", "token?" }]`, `0600`). `MOTE_HOSTS=https://a,https://b` overrides the file; `MOTE_URL` / `MOTE_AUTH_TOKEN` target a single host. `mote lease` probes all hosts in parallel and picks the least-loaded / warmest.
+6. **Connect a remote CLI/MCP host without printing tokens:** load the token from 1Password/Keychain into `MOTE_AUTH_TOKEN` without echoing it, then `mote host add https://sim.example.com --name sim-host --token "$MOTE_AUTH_TOKEN"` and check `mote host list` (prints `token: set` / `-`, never the token). Hosts persist in `~/.config/mote/hosts.json` (`[{ "name?", "url", "token?" }]`, `0600`). `MOTE_HOSTS=https://a,https://b` overrides the file; `MOTE_URL` / `MOTE_AUTH_TOKEN` target a single host. `mote lease` probes all hosts in parallel and picks the least-loaded / warmest.
 7. **MCP:** configure clients to run `mote mcp` (embedded in the single Go binary) with the same `MOTE_HOSTS` / `~/.config/mote/hosts.json` / `MOTE_URL` + `MOTE_AUTH_TOKEN` config.
 
 ## How to install & launch an Expo / React Native app
@@ -256,7 +256,7 @@ Always use `./motex` as the single entry point (never manual `pnpm --filter @mot
 ./motex verify-bundle         # Smoke-test bundled viewer & auth-trust rules
 ./motex conformance --check-parity  # Verify 100% CLI/MCP/HTTP parity
 ./motex deploy web            # Build and deploy https://mote.now via cf (never wrangler)
-./motex deploy host --host mac-mini # Build, upload, restart com.mote.daemon, verify /api/health
+./motex deploy host --host sim-host # Build, upload, restart com.mote.daemon, verify /api/health
 ```
 
 - Self-hosting web notes: see `docs/self-hosting-web.md`.

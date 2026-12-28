@@ -19,12 +19,12 @@ describe("HostSwitcher", () => {
       localStorage.clear()
       const s = yield* Story.make(HostSwitcher, { active: LOCALHOST_HOST })
 
-      s.send(HostSwitcherMessage.UpdatedName({ name: "mac-mini" }))
+      s.send(HostSwitcherMessage.UpdatedName({ name: "sim-host" }))
         .send(HostSwitcherMessage.UpdatedUrl({ url: "https://sim.example.com/" }))
         .send(HostSwitcherMessage.UpdatedToken({ token: "secret-token" }))
         .send(HostSwitcherMessage.SubmittedForm())
 
-      const host = { name: "mac-mini", url: "https://sim.example.com", token: "secret-token" }
+      const host = { name: "sim-host", url: "https://sim.example.com", token: "secret-token" }
       s.emitted(HostSwitcherEvents.Switched({ host }))
       assert.deepStrictEqual(listRemoteHosts(), [host])
       assert.deepStrictEqual(getActiveHost(), host)
@@ -44,7 +44,7 @@ describe("HostSwitcher", () => {
   it.effect("switches to Localhost", () =>
     Effect.gen(function*() {
       localStorage.clear()
-      const host = { name: "mac-mini", url: "https://sim.example.com", token: "t" }
+      const host = { name: "sim-host", url: "https://sim.example.com", token: "t" }
       localStorage.setItem("mote.hosts", JSON.stringify([host]))
       const s = yield* Story.make(HostSwitcher, { active: host })
 

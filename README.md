@@ -283,7 +283,7 @@ For an already-booted local simulator (Xcode Simulator or `emulator -avd`), star
 
 ```bash
 # Add hosts to ~/.config/mote/hosts.json (tokens never printed):
-mote host add https://sim.example.com --token <token> --name mac-mini
+mote host add https://sim.example.com --token <token> --name sim-host
 mote host add http://192.168.1.20:6080 --name office-mac
 mote host list
 
@@ -294,7 +294,7 @@ mote host list
 `mote lease --platform <ios|android>` probes `/api/health` and `/api/devices` on all configured hosts in parallel (~3s timeout), picks the healthy host with the requested platform and free capacity (lowest utilization, then most warm devices), leases there, and prints:
 
 ```text
-Host: mac-mini (https://sim.example.com)
+Host: sim-host (https://sim.example.com)
 Session ID: sess_...
 Device: ios / iPhone 17 Pro (UDID)
 View URL: https://sim.example.com/app/sim.example.com/sessions/sess_...

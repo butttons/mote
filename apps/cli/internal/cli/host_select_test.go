@@ -36,7 +36,7 @@ func TestSelectHostByFlag(t *testing.T) {
 	getenv := testGetenv(home, nil)
 
 	configured := []client.Host{
-		{Name: "mac-mini", URL: "https://sim.example.com", Token: "tok-mini"},
+		{Name: "sim-host", URL: "https://sim.example.com", Token: "tok-mini"},
 		{Name: "studio", URL: "https://studio.example.com", Token: "tok-studio"},
 	}
 
@@ -47,7 +47,7 @@ func TestSelectHostByFlag(t *testing.T) {
 	}
 
 	// Configured name (case-insensitive) preserves configured URL + token.
-	got, err = selectHostByFlag(configured, "MAC-MINI", getenv)
+	got, err = selectHostByFlag(configured, "SIM-HOST", getenv)
 	if err != nil || len(got) != 1 || got[0].URL != "https://sim.example.com" || got[0].Token != "tok-mini" {
 		t.Fatalf("name selector = (%v, %v)", got, err)
 	}
@@ -87,28 +87,28 @@ func TestSelectHostByFlag(t *testing.T) {
 
 func TestStatusHostFlag(t *testing.T) {
 	remote := newMockDaemon(t)
-	remote.setHealth(map[string]any{"host": "mac-mini.local", "status": "online", "version": "0.1.0", "activeSessions": 0, "maxSessions": 4})
+	remote.setHealth(map[string]any{"host": "sim-host.local", "status": "online", "version": "0.1.0", "activeSessions": 0, "maxSessions": 4})
 	local := newMockDaemon(t)
 	local.setHealth(map[string]any{"host": "mbp.local", "status": "online", "version": "0.1.0", "activeSessions": 1, "maxSessions": 4})
 
 	home := t.TempDir()
 	writeTestHostsConfig(t, home, []map[string]any{
-		{"name": "mac-mini", "url": remote.server.URL, "token": "tok-remote"},
+		{"name": "sim-host", "url": remote.server.URL, "token": "tok-remote"},
 	})
 	getenv := testGetenv(home, nil)
 
 	// Target configured host by name.
-	code, stdout, stderr := runCLI(t, []string{"status", "--host", "mac-mini", "--json"}, getenv)
+	code, stdout, stderr := runCLI(t, []string{"status", "--host", "sim-host", "--json"}, getenv)
 	if code != 0 {
-		t.Fatalf("status --host mac-mini code=%d stderr=%q", code, stderr)
+		t.Fatalf("status --host sim-host code=%d stderr=%q", code, stderr)
 	}
 	var payload map[string]any
 	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
 		t.Fatalf("invalid status json: %v (%q)", err, stdout)
 	}
 	healthObj, _ := payload["health"].(map[string]any)
-	if healthObj["host"] != "mac-mini.local" {
-		t.Fatalf("expected mac-mini.local, got %#v", healthObj)
+	if healthObj["host"] != "sim-host.local" {
+		t.Fatalf("expected sim-host.local, got %#v", healthObj)
 	}
 	if len(local.getRequests()) != 0 {
 		t.Fatalf("expected no requests to local daemon, got %d", len(local.getRequests()))
@@ -149,14 +149,14 @@ func TestAttachHostFlag(t *testing.T) {
 
 	home := t.TempDir()
 	writeTestHostsConfig(t, home, []map[string]any{
-		{"name": "mac-mini", "url": remote.server.URL, "token": "tok-remote"},
+		{"name": "sim-host", "url": remote.server.URL, "token": "tok-remote"},
 	})
 	getenv := testGetenv(home, nil)
 
 	// Target configured host by name.
-	code, stdout, stderr := runCLI(t, []string{"attach", "UDID-REMOTE", "--host", "mac-mini", "-q"}, getenv)
+	code, stdout, stderr := runCLI(t, []string{"attach", "UDID-REMOTE", "--host", "sim-host", "-q"}, getenv)
 	if code != 0 || strings.TrimSpace(stdout) != "sess_lease" {
-		t.Fatalf("attach --host mac-mini code=%d stdout=%q stderr=%q", code, stdout, stderr)
+		t.Fatalf("attach --host sim-host code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 	remoteReqs := remote.getRequests()
 	if len(remoteReqs) != 1 || remoteReqs[0].Auth != "Bearer tok-remote" {

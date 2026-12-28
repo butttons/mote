@@ -122,7 +122,7 @@ describe("SettingsPage", () => {
     Effect.gen(function*() {
       localStorage.clear()
       setUrl("https://mote.now/app/settings")
-      const primary = { name: "mac-mini", url: "https://sim.example.com", token: "t1" }
+      const primary = { name: "sim-host", url: "https://sim.example.com", token: "t1" }
       const secondary = { name: "studio", url: "https://studio.example.com", token: "t2" }
       localStorage.setItem("mote.hosts", JSON.stringify([primary, secondary]))
       setActiveHost(primary)
@@ -130,7 +130,7 @@ describe("SettingsPage", () => {
       yield* play.expect(HtmlLocator.role("heading", { name: "Danger zone" })).toExist()
       yield* play.expect(HtmlLocator.role("button", { name: "Remove Host" })).toExist()
       yield* play.click(HtmlLocator.role("button", { name: "Remove Host" }))
-      yield* play.expect(Locator.text("Remove mac-mini?")).toExist()
+      yield* play.expect(Locator.text("Remove sim-host?")).toExist()
       yield* play.click(HtmlLocator.role("button", { name: "Cancel" }))
       yield* play.expect(HtmlLocator.role("button", { name: "Delete Host" })).toBeAbsent()
       yield* play.click(HtmlLocator.role("button", { name: "Remove Host" }))
@@ -144,14 +144,14 @@ describe("SettingsPage", () => {
           setUrl("http://localhost:3000/")
         })
       ),
-      Effect.provide(Env({ connection: { name: "mac-mini", url: "https://sim.example.com", token: "t1" } }))
+      Effect.provide(Env({ connection: { name: "sim-host", url: "https://sim.example.com", token: "t1" } }))
     ))
 
   it.effect("clears the active host when the last saved host is removed", () =>
     Effect.gen(function*() {
       localStorage.clear()
       setUrl("https://mote.now/app/settings")
-      const only = { name: "mac-mini", url: "https://sim.example.com", token: "t1" }
+      const only = { name: "sim-host", url: "https://sim.example.com", token: "t1" }
       localStorage.setItem("mote.hosts", JSON.stringify([only]))
       setActiveHost(only)
       const play = yield* HtmlPlay.make(SettingsPage, {})
@@ -166,7 +166,7 @@ describe("SettingsPage", () => {
           setUrl("http://localhost:3000/")
         })
       ),
-      Effect.provide(Env({ connection: { name: "mac-mini", url: "https://sim.example.com", token: "t1" } }))
+      Effect.provide(Env({ connection: { name: "sim-host", url: "https://sim.example.com", token: "t1" } }))
     ))
 
   it.effect("shows the trimmed entry footer with version and GitHub", () =>

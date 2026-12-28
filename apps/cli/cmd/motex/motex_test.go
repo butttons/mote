@@ -581,6 +581,7 @@ func TestDeployWorkerHelpAndProfileArgs(t *testing.T) {
 	for _, args := range [][]string{
 		{"deploy", "telemetry", "extra"},
 		{"deploy", "cloud", "extra"},
+		{"deploy", "host"},
 	} {
 		stdout.Reset()
 		stderr.Reset()

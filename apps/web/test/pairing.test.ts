@@ -12,7 +12,7 @@ import {
 const payload = {
   url: "https://sim.example.com",
   token: "secret-token",
-  name: "mac-mini"
+  name: "sim-host"
 }
 
 beforeEach(() => {

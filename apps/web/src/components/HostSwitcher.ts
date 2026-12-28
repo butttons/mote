@@ -256,7 +256,7 @@ export const HostSwitcherNoDeps = Html.component({
                     h.label.class("host-field").children(
                       h.span.class("field-label").children("Name"),
                       h.input.class("text-input")
-                        .attrs({ type: "text", placeholder: "my-mac-mini", autocomplete: "off", spellcheck: "false" })
+                        .attrs({ type: "text", placeholder: "my-sim-host", autocomplete: "off", spellcheck: "false" })
                         .value(model.name)
                         .on("input", ({ value }) => HostSwitcherMessage.UpdatedName({ name: value }))
                     ),

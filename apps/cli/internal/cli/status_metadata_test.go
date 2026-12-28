@@ -10,7 +10,7 @@ func TestFormatStatusMetadataLines(t *testing.T) {
 	active := 0.0
 	max := 4.0
 	health := client.Health{
-		Host:           "mac-mini",
+		Host:           "sim-host",
 		Status:         "online",
 		ActiveSessions: &active,
 		MaxSessions:    &max,
@@ -58,7 +58,7 @@ func TestFormatStatusMetadataLines(t *testing.T) {
 		}
 	}
 
-	empty := formatStatus(client.Health{Host: "mac-mini", Status: "online", ActiveSessions: &active, MaxSessions: &max}, nil, nil, false)
+	empty := formatStatus(client.Health{Host: "sim-host", Status: "online", ActiveSessions: &active, MaxSessions: &max}, nil, nil, false)
 	for _, forbidden := range []string{"Warm pool:", "Persisted:", "Saved states:"} {
 		if strings.Contains(empty, forbidden) {
 			t.Fatalf("formatStatus should omit %q when empty:\n%s", forbidden, empty)

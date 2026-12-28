@@ -20,7 +20,7 @@ func TestIsEmptyIosAxRoot(t *testing.T) {
 		{"empty slice", nil, false},
 		{"empty unlabeled 0x0 AXApplication", []AxElement{{Ref: "@e1", Role: "AXApplication", Label: "", Frame: AxElementFrame{X: 0, Y: 0, W: 0, H: 0}}}, true},
 		{"whitespace label 0x0 AXApplication", []AxElement{{Ref: "@e1", Role: "AXApplication", Label: "  ", Frame: AxElementFrame{}}}, true},
-		{"labeled AXApplication", []AxElement{{Ref: "@e1", Role: "AXApplication", Label: "Zomunk", Frame: AxElementFrame{}}}, false},
+		{"labeled AXApplication", []AxElement{{Ref: "@e1", Role: "AXApplication", Label: "DemoApp", Frame: AxElementFrame{}}}, false},
 		{"unlabeled AXApplication with frame", []AxElement{{Ref: "@e1", Role: "AXApplication", Label: "", Frame: AxElementFrame{W: 402, H: 874}}}, false},
 		{"non-application role", []AxElement{{Ref: "@e1", Role: "AXGroup", Label: "", Frame: AxElementFrame{}}}, false},
 		{"multiple elements", []AxElement{{Ref: "@e1", Role: "AXApplication"}, {Ref: "@e2", Role: "AXButton", Label: "Allow"}}, false},
@@ -82,7 +82,7 @@ func TestCaptureSnapshotRestartsWedgedIosBridgeWithCooldown(t *testing.T) {
 	if restarts != 1 {
 		t.Fatalf("expected 1 bridge restart, got %d (%v)", restarts, restartedUDIDs)
 	}
-	if len(res.Elements) != 2 || res.Elements[0].Label != "Zomunk" || res.Elements[1].Label != "Continue" {
+	if len(res.Elements) != 2 || res.Elements[0].Label != "DemoApp" || res.Elements[1].Label != "Continue" {
 		t.Fatalf("unexpected recovered elements: %+v", res.Elements)
 	}
 
@@ -109,7 +109,7 @@ func TestCaptureSnapshotRestartsWedgedIosBridgeWithCooldown(t *testing.T) {
 	if restarts != 2 {
 		t.Fatalf("expected second restart after cooldown, got %d", restarts)
 	}
-	if len(res.Elements) != 2 || res.Elements[0].Label != "Zomunk" {
+	if len(res.Elements) != 2 || res.Elements[0].Label != "DemoApp" {
 		t.Fatalf("expected recovery after cooldown, got %+v", res.Elements)
 	}
 }
@@ -149,7 +149,7 @@ func TestIosWedgedBridgeMockProcess(t *testing.T) {
 					"id": id,
 					"ok": true,
 					"elements": []map[string]any{
-						{"ref": "@e1", "role": "AXApplication", "label": "Zomunk", "enabled": true, "frame": map[string]any{"x": 0, "y": 0, "w": 402, "h": 874}},
+						{"ref": "@e1", "role": "AXApplication", "label": "DemoApp", "enabled": true, "frame": map[string]any{"x": 0, "y": 0, "w": 402, "h": 874}},
 						{"ref": "@e2", "role": "AXButton", "label": "Continue", "enabled": true, "frame": map[string]any{"x": 20, "y": 400, "w": 362, "h": 48}},
 					},
 				})

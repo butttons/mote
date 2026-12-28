@@ -49,7 +49,7 @@ func TestIsLocalTokenless(t *testing.T) {
 func TestServesViewer(t *testing.T) {
 	for host, want := range map[string]bool{
 		"localhost:6080": true, "127.0.0.1:6080": true, "[::1]:6080": true,
-		"192.168.1.20:6080": true, "10.0.0.5": true, "172.16.4.2:6080": true, "mac-mini.local:6080": true,
+		"192.168.1.20:6080": true, "10.0.0.5": true, "172.16.4.2:6080": true, "sim-host.local:6080": true,
 		"sim.example.com": false, "8.8.8.8:6080": false, "172.32.0.1": false,
 	} {
 		if got := servesViewer(newLocalReq(host, "127.0.0.1:1", nil)); got != want {

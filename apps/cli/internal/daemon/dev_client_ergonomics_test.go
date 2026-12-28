@@ -281,7 +281,7 @@ func TestFindSystemAlertExpoDevClientGotItAndDismiss(t *testing.T) {
 
 	// Non-Expo screen must NOT auto-tap "Got it".
 	regularElements := []AxElement{
-		{Ref: "@e1", Role: "AXStaticText", Label: "Welcome to Zomunk", Enabled: true, Frame: AxElementFrame{X: 10, Y: 100, W: 300, H: 40}},
+		{Ref: "@e1", Role: "AXStaticText", Label: "Welcome to DemoApp", Enabled: true, Frame: AxElementFrame{X: 10, Y: 100, W: 300, H: 40}},
 		{Ref: "@e2", Role: "AXButton", Label: "Got it", Enabled: true, Frame: AxElementFrame{X: 10, Y: 200, W: 100, H: 44}},
 	}
 	if btn := FindSystemAlertButton(regularElements); btn != nil {

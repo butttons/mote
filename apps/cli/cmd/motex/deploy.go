@@ -51,8 +51,8 @@ func printDeployHelp(w io.Writer) {
 	fmt.Fprintln(w, "  motex deploy web")
 	fmt.Fprintln(w, "  motex deploy telemetry")
 	fmt.Fprintln(w, "  motex deploy cloud --profile <name>")
-	fmt.Fprintln(w, "  motex deploy host --host mac-mini")
-	fmt.Fprintln(w, "  motex deploy host --host mac-mini --skip-build")
+	fmt.Fprintln(w, "  motex deploy host --host sim-host")
+	fmt.Fprintln(w, "  motex deploy host --host sim-host --skip-build")
 }
 
 func runDeployWebCmd(args []string, stdout, stderr io.Writer) int {
@@ -191,7 +191,7 @@ func cfDeployArgs(profile string, extra ...string) []string {
 func runDeployHostCmd(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("deploy host", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	host := fs.String("host", "mac-mini", "SSH host alias to deploy mote to")
+	host := fs.String("host", "", "SSH host alias to deploy mote to (required)")
 	skipBuild := fs.Bool("skip-build", false, "Skip building apps/cli/bin/mote before uploading")
 	remoteBin := fs.String("remote-path", "", "Remote path for mote binary (default: resolved via 'command -v mote' on host)")
 	healthPort := fs.Int("port", 6080, "Daemon port on remote host for /api/health verification")
@@ -205,8 +205,8 @@ func runDeployHostCmd(args []string, stdout, stderr io.Writer) int {
 		fs.PrintDefaults()
 		fmt.Fprintln(stderr)
 		fmt.Fprintln(stderr, "Examples:")
-		fmt.Fprintln(stderr, "  motex deploy host --host mac-mini")
-		fmt.Fprintln(stderr, "  motex deploy host --host mac-mini --skip-build")
+		fmt.Fprintln(stderr, "  motex deploy host --host sim-host")
+		fmt.Fprintln(stderr, "  motex deploy host --host sim-host --skip-build")
 	}
 
 	if hasHelpArg(args) {
@@ -218,6 +218,11 @@ func runDeployHostCmd(args []string, stdout, stderr io.Writer) int {
 	}
 	if fs.NArg() > 0 {
 		fmt.Fprintf(stderr, "motex deploy host: unexpected arguments: %s\n", strings.Join(fs.Args(), " "))
+		fs.Usage()
+		return exitUsage
+	}
+	if strings.TrimSpace(*host) == "" {
+		fmt.Fprintln(stderr, "motex deploy host: --host is required")
 		fs.Usage()
 		return exitUsage
 	}
