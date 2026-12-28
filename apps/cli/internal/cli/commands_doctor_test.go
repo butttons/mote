@@ -21,7 +21,7 @@ func TestDoctorRemoteClientAutoDetect(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"host":"mac-mini.local","status":"online","version":"0.1.0","activeSessions":0,"maxSessions":4}`))
+		_, _ = w.Write([]byte(`{"host":"sim-host.local","status":"online","version":"0.1.0","activeSessions":0,"maxSessions":4}`))
 	}))
 	defer srv.Close()
 
@@ -32,7 +32,7 @@ func TestDoctorRemoteClientAutoDetect(t *testing.T) {
 	if err := os.MkdirAll(configDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	hostsJSON := `[{"name":"mac-mini","url":"` + srv.URL + `","token":"remote-secret"}]`
+	hostsJSON := `[{"name":"sim-host","url":"` + srv.URL + `","token":"remote-secret"}]`
 	if err := os.WriteFile(filepath.Join(configDir, "hosts.json"), []byte(hostsJSON), 0o600); err != nil {
 		t.Fatal(err)
 	}

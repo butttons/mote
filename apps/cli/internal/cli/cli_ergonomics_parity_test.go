@@ -13,13 +13,13 @@ import (
 )
 
 func TestBuildExpoDevClientURL(t *testing.T) {
-	got := buildExpoDevClientURL("exp+zomunk", 8088)
-	want := "exp+zomunk://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8088"
+	got := buildExpoDevClientURL("exp+demo", 8088)
+	want := "exp+demo://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8088"
 	if got != want {
 		t.Fatalf("buildExpoDevClientURL() = %q, want %q", got, want)
 	}
-	gotTrimmed := buildExpoDevClientURL("exp+zomunk://", 19000)
-	wantTrimmed := "exp+zomunk://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A19000"
+	gotTrimmed := buildExpoDevClientURL("exp+demo://", 19000)
+	wantTrimmed := "exp+demo://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A19000"
 	if gotTrimmed != wantTrimmed {
 		t.Fatalf("buildExpoDevClientURL(trimmed) = %q, want %q", gotTrimmed, wantTrimmed)
 	}
@@ -32,13 +32,13 @@ func TestForwardReadyEventIncludesExpoURL(t *testing.T) {
 		Host:      "https://sim.example.com",
 		Platform:  "ios",
 		Mappings:  []forward.ReadyMapping{{LocalPort: 8081, RemotePort: 8088, AutoPicked: true}},
-		ExpoURL:   buildExpoDevClientURL("exp+zomunk", 8088),
+		ExpoURL:   buildExpoDevClientURL("exp+demo", 8088),
 	}
 	data, err := json.Marshal(ev)
 	if err != nil {
 		t.Fatalf("marshal error: %v", err)
 	}
-	if !strings.Contains(string(data), `"expoUrl":"exp+zomunk://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8088"`) {
+	if !strings.Contains(string(data), `"expoUrl":"exp+demo://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8088"`) {
 		t.Fatalf("expected expoUrl in JSON, got %s", string(data))
 	}
 }
@@ -55,7 +55,7 @@ func TestParseOpenWaitOptions(t *testing.T) {
 		t.Fatalf("unexpected app wait opts: target=%q timeout=%d enabled=%v err=%v", target, timeoutMs, enabled, err)
 	}
 	// Default timeout for dev-client URL = 60000
-	target, timeoutMs, enabled, err = parseOpenWaitOptions(parseArgs([]string{"--wait-for", "role=button"}), "exp+zomunk://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8088")
+	target, timeoutMs, enabled, err = parseOpenWaitOptions(parseArgs([]string{"--wait-for", "role=button"}), "exp+demo://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8088")
 	if err != nil || !enabled || target != "role=button" || timeoutMs != openWaitDefaultURLTimeoutMs {
 		t.Fatalf("unexpected url wait opts: target=%q timeout=%d enabled=%v err=%v", target, timeoutMs, enabled, err)
 	}
@@ -90,7 +90,7 @@ func TestWaitAfterOpenSuccessAndTimeout(t *testing.T) {
 
 	matched = false
 	stderr.Reset()
-	code := waitAfterOpen(hosts, "sess_abc", "exp+zomunk://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8088", "Home", 1000, &stderr)
+	code := waitAfterOpen(hosts, "sess_abc", "exp+demo://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8088", "Home", 1000, &stderr)
 	if code != exitOpenWaitTimeout {
 		t.Fatalf("expected exitOpenWaitTimeout (%d), got %d", exitOpenWaitTimeout, code)
 	}

@@ -171,7 +171,7 @@ Expected `GET /api/health` response shape:
 - **Remote CLI:** load the host's bearer token into `MOTE_AUTH_TOKEN` from your secret manager without echoing it, then:
 
 ```bash
-mote host add https://sim.example.com --name mac-mini --token "$MOTE_AUTH_TOKEN"
+mote host add https://sim.example.com --name sim-host --token "$MOTE_AUTH_TOKEN"
 mote host list   # prints "set"/"-" - never the token
 ```
 

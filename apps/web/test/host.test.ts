@@ -21,7 +21,7 @@ import {
   wsUrl
 } from "../src/api/host.ts"
 
-const remote = { name: "mac-mini", url: "https://sim.example.com", token: "secret-token" }
+const remote = { name: "sim-host", url: "https://sim.example.com", token: "secret-token" }
 
 const setUrl = (url: string) => {
   ;(window as unknown as { happyDOM: { setURL(value: string): void } }).happyDOM.setURL(url)
@@ -54,8 +54,8 @@ describe("host storage", () => {
 
   it("saves, selects, and removes remote hosts on a remote origin", () => {
     setUrl("https://mote.example.com/")
-    const hosts = saveRemoteHost({ name: "mac-mini", url: "https://sim.example.com/", token: "secret" })
-    expect(hosts).toEqual([{ name: "mac-mini", url: "https://sim.example.com", token: "secret" }])
+    const hosts = saveRemoteHost({ name: "sim-host", url: "https://sim.example.com/", token: "secret" })
+    expect(hosts).toEqual([{ name: "sim-host", url: "https://sim.example.com", token: "secret" }])
     expect(listRemoteHosts()).toEqual(hosts)
     expect(listHosts()).toEqual(hosts)
     expect(getActiveHost()).toEqual(hosts[0])
@@ -70,8 +70,8 @@ describe("host storage", () => {
   })
 
   it("saves, selects, and removes remote hosts", () => {
-    const hosts = saveRemoteHost({ name: "mac-mini", url: "https://sim.example.com/", token: "secret" })
-    expect(hosts).toEqual([{ name: "mac-mini", url: "https://sim.example.com", token: "secret" }])
+    const hosts = saveRemoteHost({ name: "sim-host", url: "https://sim.example.com/", token: "secret" })
+    expect(hosts).toEqual([{ name: "sim-host", url: "https://sim.example.com", token: "secret" }])
     expect(listRemoteHosts()).toEqual(hosts)
 
     setActiveHost(hosts[0]!)

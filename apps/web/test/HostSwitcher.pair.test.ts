@@ -8,7 +8,7 @@ import { HostSwitcher } from "../src/components/HostSwitcher.ts"
 import { currentOrigin, pairingLinkForHost, parsePairingHash } from "../src/api/pairing.ts"
 import { health as defaultHealth, memorySimApi } from "./memorySimApi.ts"
 
-const host = { name: "mac-mini", url: "https://sim.example.com", token: "secret-token" }
+const host = { name: "sim-host", url: "https://sim.example.com", token: "secret-token" }
 
 describe("HostSwitcher pair device QR modal", () => {
   it.effect("opens the QR modal with an SVG code and copyable pairing link", () =>

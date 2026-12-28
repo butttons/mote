@@ -34,7 +34,7 @@ The embedded Go daemon serves the native device stack directly (no Node runtime,
 
 ```json
 {
-  "host": "mac-mini",
+  "host": "sim-host",
   "status": "online",
   "version": "0.1.0",
   "apiVersion": 1,

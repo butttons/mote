@@ -87,8 +87,8 @@ describe("SimApi activity", () => {
       at: T0,
       kind: "device",
       command: "clear-data",
-      args: "com.zomunk.application",
-      detail: "clear-data com.zomunk.application",
+      args: "com.example.app",
+      detail: "clear-data com.example.app",
       status: "ok",
       durationMs: 1629,
       actor: "agent"

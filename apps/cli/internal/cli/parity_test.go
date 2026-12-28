@@ -311,7 +311,7 @@ func sortedBoolKeys(m map[string]bool) []string {
 	return out
 }
 
-// TestHTTPAndMCPAPISurfaceZeroDrift enforces Cadence-style 100% zero-drift
+// TestHTTPAndMCPAPISurfaceZeroDrift enforces 100% zero-drift
 // classification between daemon/server.go routes, mcp.RouteCoverage(), and
 // nonMCPRoutes.
 func TestHTTPAndMCPAPISurfaceZeroDrift(t *testing.T) {

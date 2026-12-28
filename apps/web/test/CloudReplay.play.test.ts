@@ -544,7 +544,7 @@ describe("Cloud shared replays", () => {
   it.effect("shares via the host-side share endpoint when capabilities.cloudShare is true", () => {
     const requests: Array<{ readonly url: string; readonly init: RequestInit | undefined }> = []
     const clipboardWrites: Array<string> = []
-    const remoteHost = { name: "mac-mini", url: "https://sim.example.com", token: "host-token" }
+    const remoteHost = { name: "sim-host", url: "https://sim.example.com", token: "host-token" }
     const shareURL = "https://mote.now/r/host-cloud-9"
     localStorage.setItem(CLOUD_URL_STORAGE_KEY, CLOUD_URL)
     localStorage.setItem(CLOUD_TOKEN_STORAGE_KEY, "must-not-use-cloud-token")

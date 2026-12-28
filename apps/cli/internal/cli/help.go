@@ -142,7 +142,7 @@ var commandHelpEntries = map[string]commandHelp{
 	"prune": {
 		usage: "mote prune [--dry-run] [--older-than <7d|24h>] [--all] [--builds] [--native] [--states] [--recordings] [--artifacts] [--tmp] [--orphans] [--host <name|url>] [--json]",
 		desc:  "Reclaim host disk: stale temp files, expired artifacts/recordings, orphaned mote-* simulator clones and build-cache staging dirs by default. --builds/--native/--states are opt-in (use --older-than or --all). Never touches config, auth, active sessions, warm-pool devices or mote-template-* golden devices.",
-		ex:    []string{`mote prune --dry-run`, `mote prune --builds --older-than 7d`, `mote prune --all --host mac-mini`},
+		ex:    []string{`mote prune --dry-run`, `mote prune --builds --older-than 7d`, `mote prune --all --host sim-host`},
 	},
 	"logs": {
 		usage: "mote logs [sessionId] [--lines N] [--app <pkg>] [--tag <tag>] [--grep <substr>] [--full] [--json]",
@@ -262,7 +262,7 @@ var commandHelpEntries = map[string]commandHelp{
 		ex: []string{
 			`mote dev`,
 			`mote dev --hot`,
-			`mote dev sess_abc --hot --scheme MyApp --host mac-mini`,
+			`mote dev sess_abc --hot --scheme MyApp --host sim-host`,
 			`mote dev --once --json`,
 		},
 	},
@@ -370,7 +370,7 @@ var commandHelpEntries = map[string]commandHelp{
 			`mote host start --tunnel cloudflared`,
 			`mote host start --tunnel tailscale`,
 			`mote host pair --url https://sim.example.com`,
-			`mote host add https://sim.example.com --name mac-mini --token "$MOTE_AUTH_TOKEN"`,
+			`mote host add https://sim.example.com --name sim-host --token "$MOTE_AUTH_TOKEN"`,
 		},
 	},
 	"guide": {

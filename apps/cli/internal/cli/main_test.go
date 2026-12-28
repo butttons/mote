@@ -44,7 +44,7 @@ func newMockDaemon(t *testing.T) *mockDaemon {
 	agentAt := time.Date(2026, 12, 18, 8, 2, 12, 0, time.Local).UnixMilli()
 	m := &mockDaemon{
 		health: map[string]any{
-			"host":           "mac-mini",
+			"host":           "sim-host",
 			"status":         "online",
 			"version":        "0.1.0",
 			"apiVersion":     1,
@@ -615,7 +615,7 @@ func TestStatusAndAuth(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("status code=%d stderr=%q", code, stderr)
 	}
-	for _, want := range []string{"host: mac-mini", "status: online", "platforms: ios=available android=unavailable", "activeSessions: 1/4", "sess_1,demo,ios,iPhone 17 Pro,running"} {
+	for _, want := range []string{"host: sim-host", "status: online", "platforms: ios=available android=unavailable", "activeSessions: 1/4", "sess_1,demo,ios,iPhone 17 Pro,running"} {
 		if !strings.Contains(stdout, want) {
 			t.Fatalf("status toon output missing %q:\n%s", want, stdout)
 		}
@@ -628,7 +628,7 @@ func TestStatusAndAuth(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("status --human code=%d stderr=%q", code, stderr)
 	}
-	for _, want := range []string{"Host: mac-mini", "ios=available", "android=unavailable", "Active sessions: 1/4", "sess_1", "demo", "iPhone 17 Pro"} {
+	for _, want := range []string{"Host: sim-host", "ios=available", "android=unavailable", "Active sessions: 1/4", "sess_1", "demo", "iPhone 17 Pro"} {
 		if !strings.Contains(stdout, want) {
 			t.Fatalf("status human output missing %q:\n%s", want, stdout)
 		}
@@ -637,7 +637,7 @@ func TestStatusAndAuth(t *testing.T) {
 		t.Fatalf("status human output should filter stopped sessions:\n%s", stdout)
 	}
 	code, stdout, stderr = runCLI(t, []string{"ls"}, getenv)
-	if code != 0 || stderr != "" || !strings.Contains(stdout, "host: mac-mini") || !strings.Contains(stdout, "sess_1") {
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "host: sim-host") || !strings.Contains(stdout, "sess_1") {
 		t.Fatalf("ls alias code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 
@@ -664,7 +664,7 @@ func TestStatusAndAuth(t *testing.T) {
 		t.Fatalf("invalid status json: %v\n%s", err, stdout)
 	}
 	healthObj, _ := decoded["health"].(map[string]any)
-	if healthObj["host"] != "mac-mini" {
+	if healthObj["host"] != "sim-host" {
 		t.Fatalf("status json health = %#v", decoded["health"])
 	}
 	sessions, _ := decoded["sessions"].([]any)

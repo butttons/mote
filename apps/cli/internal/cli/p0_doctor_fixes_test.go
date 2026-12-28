@@ -196,7 +196,7 @@ func TestDoctorFixOpensSystemSettingsPanes(t *testing.T) {
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/health" {
 			writeJSON(w, 200, map[string]any{
-				"host":           "mac-mini",
+				"host":           "sim-host",
 				"status":         "online",
 				"version":        "0.1.0",
 				"activeSessions": 0,

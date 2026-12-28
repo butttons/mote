@@ -46,14 +46,14 @@ describe("App shell", () => {
   it.effect("switches hosts without a reload, invalidates queries, closes the switcher, and navigates to /app", () => {
     let hostReads = 0
     return Effect.gen(function*() {
-      saveRemoteHost({ name: "mac-mini", url: "https://sim.example.com", token: "t" })
+      saveRemoteHost({ name: "sim-host", url: "https://sim.example.com", token: "t" })
       setUrl("http://localhost:3000/app/localhost/sessions/abc123?foo=1#bar")
       const play = yield* HtmlPlay.make(AppNoDeps, Router.props(AppRoute))
       const router = yield* Router.Router
       yield* play.click(HtmlLocator.role("button", { name: "Switch host" }))
       yield* play.expect(HtmlLocator.role("dialog", { name: "Hosts" })).toExist()
       const before = hostReads
-      yield* play.click(HtmlLocator.role("button", { name: /^mac-mini/ }))
+      yield* play.click(HtmlLocator.role("button", { name: /^sim-host/ }))
       yield* play.expect(HtmlLocator.role("dialog", { name: "Hosts" })).toBeAbsent()
       assert.strictEqual(router.location().route._tag, "Sessions")
       assert.strictEqual(router.location().url, "/app/sim.example.com/sessions")
@@ -61,35 +61,35 @@ describe("App shell", () => {
       assert.strictEqual(window.location.pathname, "/app/localhost/sessions/abc123")
       assert.strictEqual(window.location.search, "?foo=1")
       assert.strictEqual(window.location.hash, "#bar")
-      assert.deepStrictEqual(getActiveHost(), { name: "mac-mini", url: "https://sim.example.com", token: "t" })
+      assert.deepStrictEqual(getActiveHost(), { name: "sim-host", url: "https://sim.example.com", token: "t" })
       assert.isAbove(hostReads, before)
-      yield* play.expect(HtmlLocator.role("status", { name: /^mac-mini online/ })).toExist()
+      yield* play.expect(HtmlLocator.role("status", { name: /^sim-host online/ })).toExist()
     }).pipe(Effect.provide(Env("/app/localhost/sessions/abc123", { onHost: () => { hostReads++ } })))
   })
 
   it.effect("invalidates session queries when switching hosts on the dashboard", () => {
     let sessionReads = 0
     return Effect.gen(function*() {
-      saveRemoteHost({ name: "mac-mini", url: "https://sim.example.com", token: "t" })
+      saveRemoteHost({ name: "sim-host", url: "https://sim.example.com", token: "t" })
       const play = yield* HtmlPlay.make(AppNoDeps, Router.props(AppRoute))
       yield* play.expect(HtmlLocator.role("article", { name: /tap-swipe/ })).toExist()
       const before = sessionReads
       yield* play.click(HtmlLocator.role("button", { name: "Switch host" }))
-      yield* play.click(HtmlLocator.role("button", { name: /^mac-mini/ }))
-      yield* play.expect(HtmlLocator.role("status", { name: /^mac-mini online/ })).toExist()
+      yield* play.click(HtmlLocator.role("button", { name: /^sim-host/ }))
+      yield* play.expect(HtmlLocator.role("status", { name: /^sim-host online/ })).toExist()
       assert.isAbove(sessionReads, before)
     }).pipe(Effect.provide(Env("/app", { onSessions: () => { sessionReads++ } })))
   })
 
   it.effect("renames the active host from Settings without reloading and refreshes GetHost and the host list", () => {
-    const host = { name: "mac-mini", url: "https://sim.example.com", token: "t" }
+    const host = { name: "sim-host", url: "https://sim.example.com", token: "t" }
     let hostReads = 0
     return Effect.gen(function*() {
       localStorage.setItem("mote.hosts", JSON.stringify([host]))
       setActiveHost(host)
       const play = yield* HtmlPlay.make(AppNoDeps, Router.props(AppRoute))
       const router = yield* Router.Router
-      yield* play.expect(HtmlLocator.role("status", { name: /^mac-mini online/ })).toExist()
+      yield* play.expect(HtmlLocator.role("status", { name: /^sim-host online/ })).toExist()
       yield* play.click(HtmlLocator.role("button", { name: "Settings" }))
       yield* play.type(HtmlLocator.role("textbox", { name: "Host nickname" }), "studio")
       const before = hostReads

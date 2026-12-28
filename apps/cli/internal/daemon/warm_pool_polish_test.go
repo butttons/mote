@@ -38,7 +38,7 @@ func TestWarmPoolClaimPopulatesInstalledUserApps(t *testing.T) {
 		cloneName:  "warm-clone-apps",
 		appState: &DeviceAppState{
 			HasInstalledApps:  true,
-			InstalledUserApps: []string{"com.zomunk.application"},
+			InstalledUserApps: []string{"com.example.app"},
 			HasForegroundApp:  true,
 			ForegroundApp:     "com.apple.springboard",
 		},
@@ -59,8 +59,8 @@ func TestWarmPoolClaimPopulatesInstalledUserApps(t *testing.T) {
 	if !ok {
 		t.Fatalf("installedUserApps = %#v; want []any", warm["installedUserApps"])
 	}
-	if !reflect.DeepEqual(gotApps, []any{"com.zomunk.application"}) {
-		t.Fatalf("installedUserApps = %#v; want [com.zomunk.application]", gotApps)
+	if !reflect.DeepEqual(gotApps, []any{"com.example.app"}) {
+		t.Fatalf("installedUserApps = %#v; want [com.example.app]", gotApps)
 	}
 	if warm["foregroundApp"] != "com.apple.springboard" {
 		t.Fatalf("foregroundApp = %#v; want com.apple.springboard", warm["foregroundApp"])

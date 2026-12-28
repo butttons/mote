@@ -249,16 +249,16 @@ mote batch "$SESSION_ID" --file tests/smoke-flow.json
 
 ```bash
 # Register remote hosts (tokens are saved to ~/.config/mote/hosts.json, chmod 0600)
-mote host add https://sim-a.example.com --name mac-mini-a --token "$MOTE_AUTH_TOKEN_A"
-mote host add https://sim-b.example.com --name mac-mini-b --token "$MOTE_AUTH_TOKEN_B"
+mote host add https://sim-a.example.com --name sim-host-a --token "$MOTE_AUTH_TOKEN_A"
+mote host add https://sim-b.example.com --name sim-host-b --token "$MOTE_AUTH_TOKEN_B"
 mote host list
 
 # mote lease automatically probes all hosts and picks the least-loaded healthy host
 mote lease --platform ios --name "pool-test" --json
 
 # Preview and reclaim stale temp files, expired recordings, and orphaned clones
-mote prune --dry-run --host mac-mini-a
-mote prune --builds --older-than 7d --host mac-mini-a
+mote prune --dry-run --host sim-host-a
+mote prune --builds --older-than 7d --host sim-host-a
 ```
 
 ### Refresh an iOS golden template and recycle the warm pool (zero SSH)
