@@ -59,6 +59,7 @@ var confExemptCommands = map[string]string{
 	"self-update":  "Alias for update; intentionally excluded from device conformance.",
 	"dev":          "Interactive local Xcode build/watch loop with single-file Swift hot patching; unit-tested in commands_dev_test.go.",
 	"install":      "Uploads a caller-local .app/.tar.gz/.zip/.apk build artifact; unit-tested with mock HTTP server in commands_install_test.go.",
+	"inspect":      "Post-hoc recording timeline/log summary (local or remote recording metadata); not a live leased-device action.",
 }
 
 var confStockApps = map[string]map[string][]string{

@@ -88,6 +88,21 @@ func mcpToolDefinitions() []mcpToolDefinition {
 	}
 	boolProp := func(d string) map[string]any { return mcpPropBool(d) }
 	defs = append(defs, mcpToolDefinition{
+		Name:        "session_state",
+		Title:       "Save, restore, list, or delete app state snapshots",
+		Description: `Save or restore an app's data container as a named snapshot (requires sessionId, name, app), or list/delete saved states on the host (action "list" or "delete"). Scope is app data only (no Keychain or system permissions).`,
+		InputSchema: mcpObjectSchema([]string{"action"}, map[string]any{
+			"action":    mcpPropEnum("save, restore, list, or delete.", "save", "restore", "list", "delete"),
+			"sessionId": mcpPropString("Session id (required for save and restore)."),
+			"hostUrl":   mcpPropString("Optional host URL override."),
+			"host":      mcpPropString("Optional host name or URL for list/delete when several hosts are configured."),
+			"name":      mcpPropString("State name (required for save, restore, and delete)."),
+			"app":       mcpPropString("Bundle id (iOS) or package id (Android); required for save and restore."),
+			"launch":    mcpPropBool("Launch the app after restoring."),
+		}),
+		Execution: mcpToolExecution{TaskSupport: "forbidden"},
+	})
+	defs = append(defs, mcpToolDefinition{
 		Name:        "host_prune",
 		Title:       "Reclaim host disk space",
 		Description: "Prune stale temp files, expired artifacts/recordings, orphaned mote-* simulator clones and build-cache staging dirs. Opt in to builds/native/states with olderThan or all. Use dryRun first.",
@@ -567,6 +582,12 @@ func (s *mcpServer) executeTool(name string, raw map[string]any) (mcpToolResult,
 		return mcpJSONResult(value), nil
 	case "session_status_bar":
 		value, err := s.toolSessionStatusBar(raw)
+		if err != nil {
+			return mcpToolResult{}, err
+		}
+		return mcpJSONResult(value), nil
+	case "session_state":
+		value, err := s.toolSessionState(raw)
 		if err != nil {
 			return mcpToolResult{}, err
 		}
@@ -2299,4 +2320,87 @@ func (s *mcpServer) toolSessionStatusBar(raw map[string]any) (any, error) {
 		return obj, nil
 	}
 	return map[string]any{"hostUrl": host.URL, "result": value}, nil
+}
+
+func (s *mcpServer) toolSessionState(raw map[string]any) (any, error) {
+	action, err := mcpRequireEnum(raw, "action", "action", "save", "restore", "list", "delete")
+	if err != nil {
+		return nil, err
+	}
+	switch action {
+	case "list":
+		hostArg := mcpStr(raw, "host")
+		if hostArg == "" {
+			hostArg = mcpStr(raw, "hostUrl")
+		}
+		host, err := mcpSelectSingleHost(s, map[string]any{"host": hostArg}, "session_state")
+		if err != nil {
+			return nil, err
+		}
+		value, err := s.client.requestJSON(http.MethodGet, strings.TrimRight(host.URL, "/")+"/api/state", nil, 30_000, host.Token)
+		if err != nil {
+			return nil, err
+		}
+		if obj, ok := asObject(value); ok {
+			obj["hostUrl"] = host.URL
+			return obj, nil
+		}
+		return map[string]any{"hostUrl": host.URL, "result": value}, nil
+	case "delete":
+		name, err := mcpRequireString(raw, "name", "name", 1)
+		if err != nil {
+			return nil, err
+		}
+		hostArg := mcpStr(raw, "host")
+		if hostArg == "" {
+			hostArg = mcpStr(raw, "hostUrl")
+		}
+		host, err := mcpSelectSingleHost(s, map[string]any{"host": hostArg}, "session_state")
+		if err != nil {
+			return nil, err
+		}
+		value, err := s.client.requestJSON(
+			http.MethodDelete,
+			strings.TrimRight(host.URL, "/")+"/api/state/"+mcpEncodeURIComponent(strings.TrimSpace(name)),
+			nil,
+			30_000,
+			host.Token,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if obj, ok := asObject(value); ok {
+			obj["hostUrl"] = host.URL
+			return obj, nil
+		}
+		return map[string]any{"hostUrl": host.URL, "result": value}, nil
+	default:
+		sessionID, hostURL, err := mcpParseBaseSession(raw)
+		if err != nil {
+			return nil, err
+		}
+		name, err := mcpRequireString(raw, "name", "name", 1)
+		if err != nil {
+			return nil, err
+		}
+		app, err := mcpRequireString(raw, "app", "app", 1)
+		if err != nil {
+			return nil, err
+		}
+		body := map[string]any{"name": strings.TrimSpace(name), "app": strings.TrimSpace(app)}
+		if l, ok := raw["launch"].(bool); ok && l {
+			body["launch"] = true
+		}
+		host, value, err := mcpAttemptOnHosts(s.client, hostURL, func(host client.Host) (any, error) {
+			return s.client.requestJSON(http.MethodPost, mcpSessionURL(host, sessionID, "/state/"+action), body, 300_000, host.Token)
+		})
+		if err != nil {
+			return nil, fmt.Errorf("session_state: %w", err)
+		}
+		if obj, ok := asObject(value); ok {
+			obj["hostUrl"] = host.URL
+			return obj, nil
+		}
+		return map[string]any{"hostUrl": host.URL, "result": value}, nil
+	}
 }

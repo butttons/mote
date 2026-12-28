@@ -87,21 +87,19 @@ func mcpForwardTools() []mcpForwardTool {
 			},
 		},
 		{
-			name: "session_state", title: "Save or restore app state",
-			description: "Save an app's data container as a named snapshot, or restore one into this session. Scope is app data only (no Keychain or system permissions).",
-			required:    []string{"sessionId", "action", "name", "app"},
+			name: "session_mark", title: "Add a recording timeline marker",
+			description: "Add a labeled bookmark marker to the active session recording timeline (usable for clip trimming).",
+			required:    []string{"sessionId", "label"},
 			props: mcpSessionProps(map[string]any{
-				"action": mcpPropEnum("save or restore.", "save", "restore"),
-				"name":   mcpPropNonEmptyString("State name (letters, numbers, . _ -)."),
-				"app":    appProp,
-				"launch": mcpPropBool("Launch the app after restoring."),
+				"label": mcpPropNonEmptyString("Short label for the timeline marker."),
+				"actor": mcpPropEnum("Optional actor tag (default agent).", "agent", "human", "system"),
 			}),
 			build: func(raw map[string]any) (string, string, any, int, error) {
-				body := map[string]any{"name": mcpStr(raw, "name"), "app": mcpStr(raw, "app")}
-				if l, ok := raw["launch"].(bool); ok && l {
-					body["launch"] = true
+				body := map[string]any{"label": mcpStr(raw, "label")}
+				if a := mcpStr(raw, "actor"); a != "" {
+					body["actor"] = a
 				}
-				return http.MethodPost, "/state/" + mcpStr(raw, "action"), body, 300_000, nil
+				return http.MethodPost, "/mark", body, 30_000, nil
 			},
 		},
 		{

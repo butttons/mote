@@ -131,10 +131,11 @@ Note: `apps/cli/cmd/motex/` is a separate `package main` binary — it adds 0 by
 - Point pairing links at your viewer with `mote host init --url https://mote.example.com` or `MOTE_VIEW_URL` (use `mote host pair` to re-print anytime). Daemon CORS defaults to `*` (`MOTE_CORS_ORIGIN`); set an explicit origin to lock it down.
 - Local preview: `pnpm --filter @mote/web preview` (proxies `/api` to `MOTE_API_URL`, default `http://127.0.0.1:6080`).
 
-## How to keep the CLI, API and MCP in parity
+## How to keep the CLI, API and MCP in parity (Zero-Drift Rule)
 
-- `apps/cli/internal/cli/parity.go` (`parityRegistry`) is the single place that maps every daemon capability to its HTTP route, CLI command and MCP tool. `apps/cli/internal/cli/parity_test.go` fails when a registered command/tool does not exist, when a surface is missing without a written `Gap` reason, or when an MCP tool/CLI command exists but is not registered.
-- To add a capability: add the daemon route, add one row to `parityRegistry`, add the CLI command (`apps/cli/internal/cli/` + `help.go`), and add the MCP tool (pass-through endpoints go in `apps/cli/internal/mcp/mcp_forward.go`'s `mcpForwardTools`). `/api/health` `capabilities` (host flags + per-platform `platforms.ios|android`) tells clients what is supported before they call.
+- **Single API Surface:** `apps/cli/internal/daemon/server.go` is the sole HTTP/WS source of truth; `apps/cli/internal/mcp/route_coverage.go` (`mcp.RouteCoverage()`) is the canonical MCP-tool-to-route map; `apps/cli/internal/cli/parity.go` (`parityRegistry`) maps every daemon capability across HTTP/WS, CLI, and MCP.
+- **Mechanical gate (`./motex test` / `go test ./internal/cli`):** `apps/cli/internal/cli/parity_test.go` extracts every HTTP and WebSocket route directly from `daemon/server.go` and asserts 100% classification between `mcp.RouteCoverage()` and `nonMCPRoutes` (zero duplicates, zero overlap, zero stale or unclassified routes), plus 1:1 agreement across `mcp.ToolNames()`, `parityRegistry`, `cli.go` dispatch, and `help.go`. `./motex conformance --check-parity` enforces CLI conformance coverage on top.
+- **Adding a capability:** add the daemon route in `daemon/server.go`, map it in `mcp.RouteCoverage()` (or classify it in `nonMCPRoutes` with a reason if intentionally excluded), add one row to `parityRegistry`, wire the CLI command (`apps/cli/internal/cli/` + `help.go`), and add the MCP tool (pass-through endpoints go in `apps/cli/internal/mcp/mcp_forward.go`'s `mcpForwardTools`). `/api/health` `capabilities` (host flags + per-platform `platforms.ios|android`) tells clients what is supported before they call.
 
 ## How to reclaim host disk (`mote prune`)
 

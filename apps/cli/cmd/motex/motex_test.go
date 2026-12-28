@@ -207,8 +207,8 @@ func TestConformanceCheckParity(t *testing.T) {
 	if !strings.Contains(out, "PASS: 100%") {
 		t.Errorf("expected PASS: 100%% in output:\n%s", out)
 	}
-	if !strings.Contains(out, "37/37 (100%)") {
-		t.Errorf("expected 37/37 (100%%) in output:\n%s", out)
+	if !strings.Contains(out, "38/38 (100%)") {
+		t.Errorf("expected 38/38 (100%%) in output:\n%s", out)
 	}
 
 	// JSON mode.
@@ -225,8 +225,8 @@ func TestConformanceCheckParity(t *testing.T) {
 	if !summary.OK {
 		t.Errorf("expected summary.OK = true, missing=%v", summary.Missing)
 	}
-	if summary.CoveredCliCommands != 37 || summary.RegistryCliCommands != 43 {
-		t.Errorf("got %d/%d covered CLI commands, want 37/43", summary.CoveredCliCommands, summary.RegistryCliCommands)
+	if summary.CoveredCliCommands != 38 || summary.RegistryCliCommands != 45 {
+		t.Errorf("got %d/%d covered CLI commands, want 38/45", summary.CoveredCliCommands, summary.RegistryCliCommands)
 	}
 	if len(summary.Missing) != 0 {
 		t.Errorf("expected 0 missing commands, got %v", summary.Missing)
